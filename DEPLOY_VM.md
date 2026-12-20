@@ -72,3 +72,18 @@ cat backup_YYYY-MM-DD.sql | docker compose exec -T postgres psql -U hilirisasi -
 | **Viewer** | `viewer@bantenprov.go.id` | `viewer2026` | Sektor Pangan (baca saja) |
 
 > **Sangat disarankan:** Segera ganti kata sandi semua akun awal melalui menu **Kelola Portal → Pengguna & Akses** setelah login pertama.
+
+---
+
+## 5. Akses Database via Navicat (SSH Tunnel)
+
+Port PostgreSQL sudah di-bind **hanya ke localhost VM (`127.0.0.1:5432`)**, sehingga aman dari akses publik internet namun bisa diakses dari Navicat melalui SSH Tunnel:
+
+- **Tab SSH**: Centang *Use SSH Tunnel*, isi Host/IP VM, Port `22`, User SSH (`hilirisasi`), dan Password/Private Key SSH.
+- **Tab General**:
+  - **Host**: `127.0.0.1`
+  - **Port**: `5432`
+  - **Initial Database**: `hilirisasi_banten` (atau sesuai `POSTGRES_DB` di `.env`)
+  - **Username**: `hilirisasi` (atau sesuai `POSTGRES_USER` di `.env`)
+  - **Password**: nilai `POSTGRES_PASSWORD` dari file `.env`
+
