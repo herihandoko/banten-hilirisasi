@@ -1,0 +1,6 @@
+{
+  "name": "Dashboard Hilirisasi Pangan Provinsi Banten",
+  "description": "Sistem Pemantauan Potensi, Produksi, Pengolahan, dan Hilirisasi Komoditas Pangan Pemerintah Provinsi Banten.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
