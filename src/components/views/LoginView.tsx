@@ -56,12 +56,6 @@ export function LoginView({
     }, 320);
   };
 
-  const handleQuickFill = (account: DemoAccount) => {
-    setEmail(account.email);
-    setPassword(account.password);
-    setError(null);
-  };
-
   return (
     <div className="min-h-screen w-full bg-[#F4F7FB] bg-grid-subtle text-slate-900 dark:bg-[#060E1A] dark:text-slate-100 lg:grid lg:grid-cols-12">
       {/* Left Brand Showcase Panel */}
@@ -314,45 +308,6 @@ export function LoginView({
                 )}
               </button>
             </form>
-
-            {/* Quick Fill Demo Accounts */}
-            <div className="mt-6 border-t border-slate-200/80 pt-5 dark:border-slate-800">
-              <div className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 dark:text-slate-400">
-                Akun Demo (Klik untuk mengisi)
-              </div>
-              <div className="space-y-2">
-                {accounts.map((acc) => {
-                  const selected = email.trim().toLowerCase() === acc.email.toLowerCase();
-                  return (
-                    <button
-                      key={acc.email}
-                      type="button"
-                      onClick={() => handleQuickFill(acc)}
-                      className={`flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left transition-colors cursor-pointer ${
-                        selected
-                          ? 'border-[#0B6E52]/70 bg-[#0B6E52]/[0.06] dark:border-emerald-600/70 dark:bg-emerald-950/30'
-                          : 'border-slate-200/90 bg-slate-50/70 hover:border-slate-300 hover:bg-slate-100/70 dark:border-slate-800 dark:bg-slate-900/40 dark:hover:border-slate-700 dark:hover:bg-slate-800/60'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">
-                          {acc.roleLabel}
-                        </div>
-                        <div className="truncate font-mono-num text-[11px] text-slate-500 dark:text-slate-400">
-                          {acc.email}
-                        </div>
-                        <div className="truncate text-[10px] font-medium text-emerald-700/90 dark:text-emerald-400/90">
-                          {acc.accessSummary}
-                        </div>
-                      </div>
-                      <div className="shrink-0 text-right font-mono-num text-[10.5px] font-medium text-emerald-700 dark:text-emerald-400">
-                        {acc.password}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
             </div>
           </div>
 
