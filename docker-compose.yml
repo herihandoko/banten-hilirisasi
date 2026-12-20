@@ -1,0 +1,9 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: hilirisasi-banten-web
+    ports:
+      - "${APP_PORT:-80}:80"
+    restart: unless-stopped
