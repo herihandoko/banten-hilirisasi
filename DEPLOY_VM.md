@@ -1,105 +1,74 @@
-# Panduan Deploy Portal Hilirisasi Provinsi Banten ke Virtual Machine (Opsi 1)
+# Panduan Deploy Portal Hilirisasi Provinsi Banten ke VM (Tahap 2: Full-Stack PostgreSQL)
 
-Panduan ini untuk deploy versi **Frontend React + Vite** (data masih lokal di `localStorage` browser, sebelum migrasi ke PostgreSQL / Opsi 2).
+Versi Tahap 2 menjalankan **Frontend React + Backend Express API + PostgreSQL 16** sekaligus melalui **Docker Compose**. Skema tabel dan data awal (6 sektor, 4 peran RBAC, 4 akun awal, 8 kab/kota, 9 komoditas, data produksi & industri) otomatis dibuat saat server pertama kali dijalankan.
 
 ---
 
-## Cara A — Deploy dengan Docker Compose (Paling Praktis)
+## 1. Deploy Pertama Kali / Upgrade dari Tahap 1
 
 Pastikan di VM sudah terpasang `git`, `docker`, dan `docker compose`.
 
 ```bash
-# 1. Clone repository dari GitHub
-git clone <URL_REPO_GITHUB_ANDA> hilirisasi-banten
-cd hilirisasi-banten
+cd /var/www/hilirisasi-banten
+git pull origin main
 
-# 2. Build dan jalankan container (default port 80)
+# Salin contoh env dan buat password database yang kuat (huruf/angka aman untuk URL)
+cp .env.example .env
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> .env
+nano .env
+# (Hapus baris POSTGRES_PASSWORD= yang kosong jika ada, pastikan hanya 1 baris terisi)
+
+# Jalankan PostgreSQL + Backend Express + Frontend
 docker compose up -d --build
 ```
 
-> Jika port `80` di VM sudah dipakai layanan lain, jalankan dengan port berbeda (mis. `8080`):
-> ```bash
-> APP_PORT=8080 docker compose up -d --build
-> ```
+> Jika port `80` sedang dipakai layanan lain, ubah `APP_PORT=8080` di file `.env`, lalu jalankan ulang `docker compose up -d`.
 
-**Akses aplikasi:** `http://<IP_VM>` (atau `http://<IP_VM>:8080`).
-
-**Update saat ada perubahan baru di GitHub:**
+Cek status & kesehatan database:
 ```bash
+docker compose ps
+docker compose logs -f app
+curl http://localhost/api/health
+```
+Output sehat: `{"ok":true,"mode":"postgres"}`.
+
+---
+
+## 2. Update Aplikasi di Masa Mendatang
+
+Data PostgreSQL tersimpan di Docker named volume (`pgdata`), sehingga **tidak hilang** saat rebuild container:
+
+```bash
+cd /var/www/hilirisasi-banten
 git pull origin main
 docker compose up -d --build
 ```
 
-**Cek log / hentikan:**
+> **Catatan:** Jangan jalankan `docker compose down -v` karena flag `-v` akan menghapus volume database!
+
+---
+
+## 3. Backup & Restore Database PostgreSQL
+
+**Backup harian/manual:**
 ```bash
-docker compose logs -f
-docker compose down
+docker compose exec -T postgres pg_dump -U hilirisasi hilirisasi_banten > backup_$(date +%F).sql
+```
+
+**Restore dari file backup:**
+```bash
+cat backup_YYYY-MM-DD.sql | docker compose exec -T postgres psql -U hilirisasi -d hilirisasi_banten
 ```
 
 ---
 
-## Cara B — Deploy dengan Nginx + Node.js Biasa (Ubuntu/Debian)
+## 4. Akun Awal (Otomatis Diseed Saat Boot Pertama)
 
-Cocok jika VM belum memakai Docker.
-
-```bash
-# 1. Install Nginx & Node.js 22 (jika belum ada)
-sudo apt update && sudo apt install -y nginx git
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
-sudo apt install -y nodejs
-
-# 2. Clone repo dan build production
-git clone <URL_REPO_GITHUB_ANDA> hilirisasi-banten
-cd hilirisasi-banten
-npm install
-npm run build
-
-# 3. Salin hasil build ke folder web server
-sudo mkdir -p /var/www/hilirisasi-banten
-sudo cp -r dist/* /var/www/hilirisasi-banten/
-
-# 4. Pasang konfigurasi Nginx
-sudo cp nginx.conf /etc/nginx/sites-available/hilirisasi-banten
-sudo sed -i 's|/usr/share/nginx/html|/var/www/hilirisasi-banten|g' /etc/nginx/sites-available/hilirisasi-banten
-sudo ln -sf /etc/nginx/sites-available/hilirisasi-banten /etc/nginx/sites-enabled/hilirisasi-banten
-sudo rm -f /etc/nginx/sites-enabled/default
-
-# 5. Uji konfigurasi dan reload Nginx
-sudo nginx -t
-sudo systemctl reload nginx
-```
-
-**Update saat ada perubahan baru:**
-```bash
-cd hilirisasi-banten
-git pull origin main
-npm install && npm run build
-sudo rm -rf /var/www/hilirisasi-banten/*
-sudo cp -r dist/* /var/www/hilirisasi-banten/
-sudo systemctl reload nginx
-```
-
----
-
-## Catatan Keamanan & HTTPS (Opsional)
-
-1. Buka port **80** (dan **443** untuk HTTPS) pada firewall VM / Security Group:
-   ```bash
-   sudo ufw allow 'Nginx Full'
-   ```
-2. Jika sudah memiliki domain/subdomain (mis. `hilirisasi.bantenprov.go.id`), aktifkan HTTPS gratis dengan Certbot:
-   ```bash
-   sudo apt install -y certbot python3-certbot-nginx
-   sudo certbot --nginx -d hilirisasi.bantenprov.go.id
-   ```
-
----
-
-## Akun Demo Bawaan (Mode Simulasi)
-
-| Email | Kata Sandi | Peran RBAC | Cakupan |
+| Peran RBAC | Email | Kata Sandi Awal | Cakupan Sektor |
 | :--- | :--- | :--- | :--- |
-| `eksekutif@bantenprov.go.id` | `banten2026` | Super Admin Portal | 6 Sektor, Portal CMS & RBAC |
-| `pertanian@bantenprov.go.id` | `pertanian2026` | Kepala OPD | 2 Sektor (Pangan & Perkebunan) |
-| `admin@bantenprov.go.id` | `admin2026` | Operator CMS | Sektor Pangan (kelola data) |
-| `viewer@bantenprov.go.id` | `viewer2026` | Viewer | Sektor Pangan (baca saja) |
+| **Super Admin Portal** | `eksekutif@bantenprov.go.id` | `banten2026` | 6 Sektor, Portal CMS & RBAC |
+| **Kepala OPD** | `pertanian@bantenprov.go.id` | `pertanian2026` | 2 Sektor (Pangan & Perkebunan) |
+| **Operator CMS** | `admin@bantenprov.go.id` | `admin2026` | Sektor Pangan (kelola data) |
+| **Viewer** | `viewer@bantenprov.go.id` | `viewer2026` | Sektor Pangan (baca saja) |
+
+> **Sangat disarankan:** Segera ganti kata sandi semua akun awal melalui menu **Kelola Portal → Pengguna & Akses** setelah login pertama.

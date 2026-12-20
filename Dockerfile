@@ -1,4 +1,4 @@
-# Stage 1: Build static React + Vite bundle
+# Stage 1: Build React SPA (dist/) and Express API bundle (dist-server/server.mjs)
 FROM node:22-alpine AS builder
 WORKDIR /app
 
@@ -6,14 +6,22 @@ COPY package.json ./
 RUN npm install --legacy-peer-deps
 
 COPY . .
-RUN npm run build
+RUN npm run build && npm run build:server
 
-# Stage 2: Serve static bundle via lightweight Nginx
-FROM nginx:1.27-alpine AS runner
+# Stage 2: Lightweight production Node.js runtime (non-root)
+FROM node:22-alpine AS runner
+WORKDIR /app
 
-RUN rm -f /etc/nginx/conf.d/default.conf
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=builder /app/dist /usr/share/nginx/html
+ENV NODE_ENV=production
+ENV PORT=3000
 
-EXPOSE 80
-CMD ["nginx", "-g", "daemon off;"]
+COPY package.json ./
+RUN npm install --omit=dev --legacy-peer-deps && npm cache clean --force
+
+COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/dist-server ./dist-server
+
+USER node
+
+EXPOSE 3000
+CMD ["node", "dist-server/server.mjs"]

@@ -50,6 +50,19 @@ import {
   type PortalConfig,
 } from '@/services/portalStore';
 import { canAccessPortalCms, hasPermission, ROLE_META } from '@/services/rbac';
+import {
+  apiFetchCms,
+  apiFetchPortal,
+  apiLogin,
+  apiLogout,
+  apiResetPortal,
+  apiSaveCms,
+  apiSavePortal,
+  checkApiMode,
+  clearAuthToken,
+  hasAuthToken,
+  type ApiMode,
+} from '@/services/apiClient';
 import type { DashboardFilters, NavMenuId, RegionCode } from '@/types/hilirisasi';
 import { PemprovLogo } from '@/components/PemprovLogo';
 import { BantenLandmarkArt } from '@/components/BantenLandmarkArt';
@@ -193,8 +206,63 @@ export default function App() {
     'peta-laporan': true,
     administrasi: true,
   });
+  const [apiMode, setApiMode] = useState<ApiMode>('local');
+  const [apiModeChecked, setApiModeChecked] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
 
-  const handleUpdatePortalConfig = (next: PortalConfig) => {
+  useEffect(() => {
+    let active = true;
+    checkApiMode().then((mode) => {
+      if (!active) return;
+      setApiMode(mode);
+      if (mode === 'postgres' && !hasAuthToken()) {
+        // In server mode sessions live strictly in JS memory, so force real server sign-in.
+        clearAuthSession();
+        setCurrentUser(null);
+        setActiveSector(null);
+        setPortalCmsOpen(false);
+      }
+      setApiModeChecked(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const showSyncError = (message: string) => {
+    setSyncError(message);
+    window.setTimeout(() => setSyncError(null), 5000);
+  };
+
+  const handleUpdatePortalConfig = async (next: PortalConfig) => {
+    if (apiMode === 'postgres') {
+      try {
+        setSyncError(null);
+        const saved = await apiSavePortal(next);
+        setPortalConfig(saved);
+        if (currentUser) {
+          const updatedAccount = saved.accounts.find(
+            (a) => a.email.toLowerCase() === currentUser.email.toLowerCase()
+          );
+          if (updatedAccount) {
+            setCurrentUser({
+              ...currentUser,
+              name: updatedAccount.name,
+              role: updatedAccount.role,
+              roleLabel: updatedAccount.roleLabel,
+              unit: updatedAccount.unit,
+              allowedSectors: updatedAccount.allowedSectors,
+              accessSummary: updatedAccount.accessSummary,
+            });
+          }
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Gagal menyimpan konfigurasi portal.';
+        showSyncError(msg);
+      }
+      return;
+    }
+
     setPortalConfig(next);
     savePortalConfig(next);
     if (currentUser) {
@@ -218,6 +286,40 @@ export default function App() {
     }
   };
 
+  const handleResetPortal = async () => {
+    if (apiMode !== 'postgres') return;
+    try {
+      setSyncError(null);
+      const saved = await apiResetPortal();
+      setPortalConfig(saved);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal mereset konfigurasi portal.';
+      showSyncError(msg);
+    }
+  };
+
+  const handleApiLogin = async (email: string, password: string): Promise<string | null> => {
+    try {
+      setSyncError(null);
+      const { user } = await apiLogin(email, password);
+      const [serverPortal, serverCms] = await Promise.all([
+        apiFetchPortal(),
+        apiFetchCms(),
+      ]);
+      setPortalConfig(serverPortal);
+      setDataset(serverCms);
+      setCurrentUser(user);
+      setActiveSector(user.allowedSectors.length === 1 ? user.allowedSectors[0] : null);
+      setPortalCmsOpen(false);
+      setSectorMenuOpen(false);
+      setActiveMenu('overview');
+      return null;
+    } catch (err) {
+      clearAuthToken();
+      return err instanceof Error ? err.message : 'Email atau kata sandi tidak sesuai.';
+    }
+  };
+
   const handleLogin = (user: AuthUser, rememberMe: boolean) => {
     saveAuthSession(user, rememberMe);
     setCurrentUser(user);
@@ -235,7 +337,13 @@ export default function App() {
     } catch {
       // ignore fullscreen exit errors
     }
-    clearAuthSession();
+    if (apiMode === 'postgres') {
+      await apiLogout().catch(() => {
+        clearAuthToken();
+      });
+    } else {
+      clearAuthSession();
+    }
     setCurrentUser(null);
     setActiveSector(null);
     setPortalCmsOpen(false);
@@ -256,7 +364,18 @@ export default function App() {
     }));
   };
 
-  const handleUpdateDataset = (next: CmsDataset) => {
+  const handleUpdateDataset = async (next: CmsDataset) => {
+    if (apiMode === 'postgres') {
+      try {
+        setSyncError(null);
+        const saved = await apiSaveCms(next);
+        setDataset(saved);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Gagal menyimpan data CMS ke database.';
+        showSyncError(msg);
+      }
+      return;
+    }
     setDataset(next);
     saveCmsDataset(next);
   };
@@ -323,10 +442,22 @@ export default function App() {
     }));
   };
 
+  if (!apiModeChecked) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F4F7FB] dark:bg-[#060E1A]">
+        <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          Memuat Portal Hilirisasi Provinsi Banten...
+        </div>
+      </div>
+    );
+  }
+
   if (!currentUser) {
     return (
       <LoginView
         onLogin={handleLogin}
+        onApiLogin={apiMode === 'postgres' ? handleApiLogin : undefined}
+        apiMode={apiMode}
         accounts={portalConfig.accounts}
         isDark={isDark}
         onToggleTheme={() => setIsDark((d) => !d)}
@@ -355,7 +486,10 @@ export default function App() {
         <PortalCmsView
           user={currentUser}
           portalConfig={portalConfig}
+          isServerMode={apiMode === 'postgres'}
+          errorMessage={syncError}
           onUpdateConfig={handleUpdatePortalConfig}
+          onResetPortal={apiMode === 'postgres' ? handleResetPortal : undefined}
           onBackToPortal={() => setPortalCmsOpen(false)}
           onLogout={handleLogout}
           isDark={isDark}
@@ -801,6 +935,23 @@ export default function App() {
 
         {/* Main Workspace Container */}
         <main className="mx-auto w-full max-w-[1480px] flex-1 space-y-6 p-4 sm:p-6">
+          {syncError && (
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-800 dark:border-rose-900/70 dark:bg-rose-950/50 dark:text-rose-200"
+            >
+              <span>{syncError}</span>
+              <button
+                type="button"
+                onClick={() => setSyncError(null)}
+                className="shrink-0 text-rose-600 hover:text-rose-900 dark:text-rose-300 cursor-pointer"
+                aria-label="Tutup pesan"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+
           <GlobalFilterBar
             filters={filters}
             onChange={setFilters}
@@ -918,7 +1069,8 @@ export default function App() {
               Pemerintah Provinsi Banten · Prototype Sistem Pemantauan Hilirisasi Sektor Pangan (Data Simulasi)
             </div>
             <div>
-              8 Kabupaten/Kota · {dataset.commodities.length} Komoditas Prioritas · CMS Lokal Aktif
+              8 Kabupaten/Kota · {dataset.commodities.length} Komoditas Prioritas ·{' '}
+              {apiMode === 'postgres' ? 'Database PostgreSQL Aktif' : 'CMS Lokal Aktif'}
             </div>
           </div>
         </footer>

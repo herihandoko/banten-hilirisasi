@@ -52,7 +52,10 @@ import {
 interface PortalCmsViewProps {
   user: AuthUser;
   portalConfig: PortalConfig;
-  onUpdateConfig: (next: PortalConfig) => void;
+  isServerMode?: boolean;
+  errorMessage?: string | null;
+  onUpdateConfig: (next: PortalConfig) => Promise<void> | void;
+  onResetPortal?: () => Promise<void> | void;
   onBackToPortal: () => void;
   onLogout: () => void;
   isDark: boolean;
@@ -122,7 +125,10 @@ function getRoutingPreviewLabel(count: number): string {
 export function PortalCmsView({
   user,
   portalConfig,
+  isServerMode = false,
+  errorMessage = null,
   onUpdateConfig,
+  onResetPortal,
   onBackToPortal,
   onLogout,
   isDark,
@@ -344,7 +350,7 @@ export function PortalCmsView({
     setUserForm({
       name: acc.name,
       email: acc.email,
-      password: acc.password,
+      password: isServerMode ? '' : acc.password,
       role: acc.role,
       roleLabel: acc.roleLabel,
       unit: acc.unit,
@@ -369,8 +375,21 @@ export function PortalCmsView({
     const email = userForm.email.trim().toLowerCase();
     const password = userForm.password.trim();
 
-    if (!name || !email || !password) {
-      setUserError('Nama lengkap, email, dan kata sandi wajib diisi.');
+    if (!name || !email) {
+      setUserError('Nama lengkap dan email wajib diisi.');
+      return;
+    }
+    const passwordOptional = isServerMode && Boolean(editingEmail);
+    if (!passwordOptional && password.length < (isServerMode ? 4 : 1)) {
+      setUserError(
+        isServerMode
+          ? 'Kata sandi wajib diisi (minimal 4 karakter) untuk pengguna baru.'
+          : 'Nama lengkap, email, dan kata sandi wajib diisi.'
+      );
+      return;
+    }
+    if (passwordOptional && password.length > 0 && password.length < 4) {
+      setUserError('Jika diubah, kata sandi baru minimal 4 karakter.');
       return;
     }
     if (userForm.allowedSectors.length === 0) {
@@ -492,7 +511,13 @@ export function PortalCmsView({
     showNotice('Matriks RBAC dikembalikan ke pengaturan bawaan.');
   };
 
-  const handleResetDefault = () => {
+  const handleResetDefault = async () => {
+    if (isServerMode && onResetPortal) {
+      await onResetPortal();
+      setConfirmResetOpen(false);
+      showNotice('Pengaturan Portal di database telah dikembalikan ke data bawaan.');
+      return;
+    }
     const initial = createInitialPortalConfig();
     onUpdateConfig({
       ...initial,
@@ -521,7 +546,9 @@ export function PortalCmsView({
               CMS Portal Multi-Sektor
             </div>
             <div className="truncate text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-              Pengaturan Sektor & Hak Akses Pengguna · Lokal (Simulasi)
+              {isServerMode
+                ? 'Pengaturan Sektor & Hak Akses Pengguna · PostgreSQL'
+                : 'Pengaturan Sektor & Hak Akses Pengguna · Lokal (Simulasi)'}
             </div>
           </div>
         </div>
@@ -557,6 +584,16 @@ export function PortalCmsView({
       </header>
 
       <main className="mx-auto w-full max-w-[1280px] flex-1 space-y-6 px-4 py-7 sm:px-8">
+        {/* Error Notice */}
+        {errorMessage && (
+          <div
+            role="alert"
+            className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-800 dark:border-rose-900/70 dark:bg-rose-950/50 dark:text-rose-200"
+          >
+            {errorMessage}
+          </div>
+        )}
+
         {/* Feedback Notice */}
         {notice && (
           <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800 dark:border-emerald-900/70 dark:bg-emerald-950/50 dark:text-emerald-200">
@@ -733,7 +770,9 @@ export function PortalCmsView({
               <div>
                 <CardTitle>Pengguna & Hak Akses Sektor</CardTitle>
                 <CardDescription className="mt-1">
-                  Atur cakupan sektor tiap akun. Perubahan langsung berlaku pada halaman login (akun demo) dan tampilan Portal adaptif.
+                  {isServerMode
+                    ? 'Atur cakupan sektor dan peran tiap akun. Perubahan langsung tersimpan di PostgreSQL dan diterapkan ke server.'
+                    : 'Atur cakupan sektor tiap akun. Perubahan langsung berlaku pada halaman login dan tampilan Portal adaptif.'}
                 </CardDescription>
               </div>
               <Button variant="emerald" size="sm" onClick={openCreateUser} className="rounded-xl shrink-0">
@@ -1245,15 +1284,28 @@ export function PortalCmsView({
                   value={userForm.email}
                   onChange={(e) => setUserForm((p) => ({ ...p, email: e.target.value }))}
                   placeholder="nama@bantenprov.go.id"
+                  disabled={Boolean(isServerMode && editingEmail)}
                   required
                 />
               </FormField>
-              <FormField label="Kata Sandi Simulasi" required>
+              <FormField
+                label={isServerMode ? 'Kata Sandi' : 'Kata Sandi Simulasi'}
+                hint={isServerMode && editingEmail ? 'Opsional' : undefined}
+                required={!(isServerMode && editingEmail)}
+              >
                 <Input
+                  type={isServerMode ? 'password' : 'text'}
+                  autoComplete="new-password"
                   value={userForm.password}
                   onChange={(e) => setUserForm((p) => ({ ...p, password: e.target.value }))}
-                  placeholder="banten2026"
-                  required
+                  placeholder={
+                    isServerMode && editingEmail
+                      ? 'Kosongkan jika tidak diubah'
+                      : isServerMode
+                      ? 'Minimal 4 karakter'
+                      : 'banten2026'
+                  }
+                  required={!(isServerMode && editingEmail)}
                 />
               </FormField>
               <FormField label="Peran RBAC">

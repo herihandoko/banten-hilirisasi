@@ -22,6 +22,8 @@ import { BantenLandmarkArt } from '@/components/BantenLandmarkArt';
 
 interface LoginViewProps {
   onLogin: (user: AuthUser, rememberMe: boolean) => void;
+  onApiLogin?: (email: string, password: string) => Promise<string | null>;
+  apiMode?: 'postgres' | 'local';
   accounts?: DemoAccount[];
   isDark: boolean;
   onToggleTheme: () => void;
@@ -29,6 +31,8 @@ interface LoginViewProps {
 
 export function LoginView({
   onLogin,
+  onApiLogin,
+  apiMode = 'local',
   accounts = DEMO_ACCOUNTS,
   isDark,
   onToggleTheme,
@@ -40,10 +44,21 @@ export function LoginView({
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = (e: FormEvent) => {
+  const isServerMode = apiMode === 'postgres' && Boolean(onApiLogin);
+
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     setIsSubmitting(true);
+
+    if (isServerMode && onApiLogin) {
+      const apiError = await onApiLogin(email, password);
+      if (apiError) {
+        setError(apiError);
+        setIsSubmitting(false);
+      }
+      return;
+    }
 
     window.setTimeout(() => {
       const result = authenticateDemoUser(email, password, accounts);
@@ -196,7 +211,9 @@ export function LoginView({
                 Masuk ke Portal
               </h2>
               <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                Silakan masuk menggunakan akun kedinasan simulasi untuk mengakses dashboard lintas sektor.
+                {isServerMode
+                  ? 'Silakan masuk menggunakan akun kedinasan terdaftar untuk mengakses dashboard lintas sektor.'
+                  : 'Silakan masuk menggunakan akun kedinasan simulasi untuk mengakses dashboard lintas sektor.'}
               </p>
             </div>
 
@@ -276,17 +293,29 @@ export function LoginView({
               </div>
 
               <div className="flex items-center justify-between pt-0.5">
-                <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={rememberMe}
-                    onChange={(e) => setRememberMe(e.target.checked)}
-                    className="h-3.5 w-3.5 rounded border-slate-300 accent-[#0B6E52] cursor-pointer"
-                  />
-                  <span>Ingat sesi saya</span>
-                </label>
-                <span className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
-                  Mode Simulasi
+                {isServerMode ? (
+                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    Autentikasi aman terverifikasi server
+                  </span>
+                ) : (
+                  <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded border-slate-300 accent-[#0B6E52] cursor-pointer"
+                    />
+                    <span>Ingat sesi saya</span>
+                  </label>
+                )}
+                <span
+                  className={`text-[11px] font-medium ${
+                    isServerMode
+                      ? 'text-[#0B6E52] dark:text-emerald-400'
+                      : 'text-amber-700 dark:text-amber-400'
+                  }`}
+                >
+                  {isServerMode ? 'Terhubung Database' : 'Mode Simulasi'}
                 </span>
               </div>
 
@@ -312,7 +341,9 @@ export function LoginView({
           </div>
 
           <p className="mt-5 text-center text-[11px] text-slate-500 dark:text-slate-400">
-            Prototype autentikasi lokal untuk demonstrasi Portal Hilirisasi Provinsi Banten.
+            {isServerMode
+              ? 'Portal Hilirisasi Provinsi Banten · Backend Express & PostgreSQL.'
+              : 'Prototype autentikasi lokal untuk demonstrasi Portal Hilirisasi Provinsi Banten.'}
           </p>
         </div>
       </main>
