@@ -65,7 +65,45 @@ export function LoginView({
   return (
     <div className="min-h-screen w-full bg-[#F4F7FB] bg-grid-subtle text-slate-900 dark:bg-[#060E1A] dark:text-slate-100 lg:grid lg:grid-cols-12">
       {/* Left Brand Showcase Panel */}
-      <aside className="sidebar-surface relative hidden flex-col justify-between overflow-hidden border-r border-white/[0.06] text-slate-100 lg:col-span-5 lg:flex">
+      <aside className="sidebar-surface relative hidden flex-col justify-between overflow-hidden border-r border-slate-800/40 text-slate-100 lg:col-span-5 lg:flex">
+        {/* Delicate sweeping coastal contour lines (no squares/grid) */}
+        <svg
+          viewBox="0 0 600 900"
+          fill="none"
+          preserveAspectRatio="xMidYMid slice"
+          className="pointer-events-none absolute inset-0 h-full w-full select-none"
+          aria-hidden="true"
+        >
+          <path
+            d="M-80 180C80 110 210 240 370 165C500 105 580 155 680 115"
+            stroke="#9CC2B8"
+            strokeOpacity="0.09"
+            strokeWidth="1"
+          />
+          <path
+            d="M-80 235C95 165 235 290 395 220C520 165 595 210 680 175"
+            stroke="#CBD5E1"
+            strokeOpacity="0.065"
+            strokeWidth="0.9"
+          />
+          <path
+            d="M-80 295C110 225 255 340 420 275C540 225 605 265 680 235"
+            stroke="#CBD5E1"
+            strokeOpacity="0.045"
+            strokeWidth="0.85"
+          />
+          <path
+            d="M-60 540C140 470 290 600 470 520C570 475 630 500 690 480"
+            stroke="#9CC2B8"
+            strokeOpacity="0.065"
+            strokeWidth="0.9"
+          />
+        </svg>
+        <div
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-[#071522] to-transparent"
+          aria-hidden="true"
+        />
+
         <div className="relative z-10 px-10 pt-10">
           {/* Brand Identity */}
           <div className="flex items-center gap-3">
@@ -81,7 +119,7 @@ export function LoginView({
           </div>
 
           <div className="mt-14 max-w-md space-y-4">
-            <h1 className="font-display text-3xl font-bold leading-[1.2] tracking-tight text-white xl:text-[34px]">
+            <h1 className="font-display text-3xl font-bold leading-[1.2] tracking-tight text-white xl:text-[34px] [text-wrap:balance]">
               Portal Hilirisasi Provinsi Banten
             </h1>
             <p className="text-sm leading-relaxed text-slate-300/85">
@@ -90,7 +128,7 @@ export function LoginView({
           </div>
 
           {/* Quiet Executive Summary Metrics */}
-          <div className="mt-10 grid max-w-md grid-cols-3 gap-4 border-t border-white/[0.1] pt-6">
+          <div className="mt-10 grid max-w-md grid-cols-3 gap-4 border-t border-white/[0.12] pt-6">
             <div>
               <div className="font-mono-num text-xl font-bold text-[#34D399]">6</div>
               <div className="mt-0.5 text-[11px] text-slate-300/75">Sektor Strategis</div>
@@ -106,7 +144,7 @@ export function LoginView({
           </div>
         </div>
 
-        {/* Bottom Landmark Artwork */}
+        {/* Bottom Landmark Artwork (preserved) */}
         <div className="relative z-10 mt-8 overflow-hidden">
           <BantenLandmarkArt className="block w-full max-h-[210px] select-none pointer-events-none" />
           <div className="px-10 pb-5 pt-2 text-[11px] font-medium tracking-wide text-slate-300/70">
@@ -152,14 +190,15 @@ export function LoginView({
           </div>
         </div>
 
-        <div className="w-full max-w-[430px]">
-          <div className="rounded-2xl border border-slate-200/85 bg-white p-7 shadow-[0_18px_50px_-24px_rgba(11,33,53,0.22)] dark:border-slate-800 dark:bg-[#0B1728] sm:p-8">
-            <div className="mb-6">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-emerald-700 dark:text-emerald-400">
+        <div className="w-full max-w-[424px]">
+          <div className="overflow-hidden rounded-xl border border-slate-200/95 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_-16px_rgba(15,23,42,0.14)] dark:border-slate-800 dark:bg-[#0D1827]">
+            <div className="p-7 sm:p-8">
+            <div className="mb-6 border-b border-slate-100 pb-5 dark:border-slate-800">
+              <div className="flex items-center gap-1.5 text-[11px] font-medium tracking-[0.06em] text-[#0B6E52] dark:text-emerald-400">
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Akses Sistem Eksekutif</span>
               </div>
-              <h2 className="mt-1.5 font-display text-2xl font-bold tracking-tight text-[#0F2942] dark:text-white">
+              <h2 className="mt-1.5 font-display text-[22px] font-semibold tracking-tight text-[#0B1E30] dark:text-white">
                 Masuk ke Portal
               </h2>
               <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
@@ -198,7 +237,7 @@ export function LoginView({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="nama@bantenprov.go.id"
-                    className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-9.5 pr-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#00A870] focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-emerald-500 dark:focus:bg-slate-900"
+                    className="h-10 w-full rounded-lg border border-slate-300/85 bg-white pl-9.5 pr-3 text-sm text-slate-900 shadow-[0_1px_1px_rgba(15,23,42,0.03)] placeholder:text-slate-400 transition-colors hover:border-slate-400 focus:border-[#0B6E52] focus:outline-none focus:ring-2 focus:ring-[#0B6E52]/15 dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-100 dark:placeholder:text-slate-500 dark:hover:border-slate-600 dark:focus:border-emerald-500"
                     required
                   />
                 </div>
@@ -224,7 +263,7 @@ export function LoginView({
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Masukkan kata sandi"
-                    className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-9.5 pr-10 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#00A870] focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-emerald-500 dark:focus:bg-slate-900"
+                    className="h-10 w-full rounded-lg border border-slate-300/85 bg-white pl-9.5 pr-10 text-sm text-slate-900 shadow-[0_1px_1px_rgba(15,23,42,0.03)] placeholder:text-slate-400 transition-colors hover:border-slate-400 focus:border-[#0B6E52] focus:outline-none focus:ring-2 focus:ring-[#0B6E52]/15 dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-100 dark:placeholder:text-slate-500 dark:hover:border-slate-600 dark:focus:border-emerald-500"
                     required
                   />
                   <button
@@ -248,7 +287,7 @@ export function LoginView({
                     type="checkbox"
                     checked={rememberMe}
                     onChange={(e) => setRememberMe(e.target.checked)}
-                    className="h-3.5 w-3.5 rounded border-slate-300 accent-[#00A870] cursor-pointer"
+                    className="h-3.5 w-3.5 rounded border-slate-300 accent-[#0B6E52] cursor-pointer"
                   />
                   <span>Ingat sesi saya</span>
                 </label>
@@ -260,7 +299,7 @@ export function LoginView({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="mt-2 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#00A870] px-4 text-sm font-semibold text-white shadow-[0_8px_20px_-8px_rgba(0,168,112,0.7)] transition-all hover:bg-[#009462] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 disabled:opacity-70 cursor-pointer"
+                className="mt-2 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#0B6E52] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#095C44] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E52]/50 disabled:opacity-70 cursor-pointer"
               >
                 {isSubmitting ? (
                   <>
@@ -289,10 +328,10 @@ export function LoginView({
                       key={acc.email}
                       type="button"
                       onClick={() => handleQuickFill(acc)}
-                      className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left transition-colors cursor-pointer ${
+                      className={`flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left transition-colors cursor-pointer ${
                         selected
-                          ? 'border-emerald-500/70 bg-emerald-50/70 dark:border-emerald-600/70 dark:bg-emerald-950/35'
-                          : 'border-slate-200/80 bg-slate-50/60 hover:border-emerald-400/60 hover:bg-emerald-50/40 dark:border-slate-800 dark:bg-slate-900/40 dark:hover:border-emerald-700/60 dark:hover:bg-slate-800/60'
+                          ? 'border-[#0B6E52]/70 bg-[#0B6E52]/[0.06] dark:border-emerald-600/70 dark:bg-emerald-950/30'
+                          : 'border-slate-200/90 bg-slate-50/70 hover:border-slate-300 hover:bg-slate-100/70 dark:border-slate-800 dark:bg-slate-900/40 dark:hover:border-slate-700 dark:hover:bg-slate-800/60'
                       }`}
                     >
                       <div className="min-w-0">
@@ -313,6 +352,7 @@ export function LoginView({
                   );
                 })}
               </div>
+            </div>
             </div>
           </div>
 

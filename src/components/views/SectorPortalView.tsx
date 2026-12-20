@@ -172,14 +172,45 @@ export function SectorPortalView({
       </header>
 
       <main className="mx-auto w-full max-w-[1280px] flex-1 space-y-7 px-4 py-8 sm:px-8">
-        {/* Midnight Navy Hero Banner */}
-        <section className="sidebar-surface relative overflow-hidden rounded-3xl border border-white/[0.06] text-white shadow-[0_18px_45px_-22px_rgba(9,28,46,0.55)]">
+        {/* Midnight Navy Hero Banner with Flowing Contours & Preserved BantenLandmarkArt */}
+        <section className="sidebar-surface relative overflow-hidden rounded-2xl border border-slate-800/40 text-white shadow-[0_1px_2px_rgba(15,23,42,0.06),0_12px_32px_-16px_rgba(9,28,46,0.35)]">
+          <svg
+            viewBox="0 0 1200 320"
+            fill="none"
+            preserveAspectRatio="xMidYMid slice"
+            className="pointer-events-none absolute inset-0 h-full w-full select-none"
+            aria-hidden="true"
+          >
+            <path
+              d="M-60 95C210 15 470 165 760 75C970 10 1100 75 1260 30"
+              stroke="#9CC2B8"
+              strokeOpacity="0.09"
+              strokeWidth="1"
+            />
+            <path
+              d="M-60 155C230 70 495 215 790 125C995 65 1115 125 1260 85"
+              stroke="#CBD5E1"
+              strokeOpacity="0.06"
+              strokeWidth="0.9"
+            />
+            <path
+              d="M-60 215C250 130 520 265 820 180C1020 125 1130 180 1260 145"
+              stroke="#CBD5E1"
+              strokeOpacity="0.042"
+              strokeWidth="0.85"
+            />
+          </svg>
+          <div
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#071522]/65 to-transparent"
+            aria-hidden="true"
+          />
+
           <div className="grid grid-cols-1 items-end lg:grid-cols-12">
             <div className="relative z-10 p-6 sm:p-8 lg:col-span-8 lg:p-10">
               <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#34D399]">
                 Selamat Datang, {user.name}
               </div>
-              <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
+              <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-white sm:text-3xl [text-wrap:balance]">
                 Pilih Sektor Hilirisasi Daerah
               </h1>
               <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300/85">
@@ -187,25 +218,25 @@ export function SectorPortalView({
                 <strong className="text-white">Sektor Pangan</strong> telah aktif sebagai tahap awal (PoC) dengan data simulasi lengkap di delapan kabupaten/kota.
               </p>
 
-              <div className="mt-7 grid grid-cols-2 gap-5 border-t border-white/[0.1] pt-5 sm:grid-cols-4">
+              <div className="mt-7 grid grid-cols-2 gap-5 border-t border-white/[0.12] pt-5 sm:grid-cols-4">
                 <div>
-                  <div className="text-[11px] text-slate-300/70">Sektor Anda</div>
+                  <div className="text-[11px] text-slate-300/75">Sektor Anda</div>
                   <div className="mt-0.5 font-mono-num text-xl font-bold text-white">
                     {visibleSectors.length}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[11px] text-slate-300/70">Sektor Aktif</div>
+                  <div className="text-[11px] text-slate-300/75">Sektor Aktif</div>
                   <div className="mt-0.5 font-mono-num text-xl font-bold text-[#34D399]">
                     {activeCount}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[11px] text-slate-300/70">Wilayah Pantau</div>
+                  <div className="text-[11px] text-slate-300/75">Wilayah Pantau</div>
                   <div className="mt-0.5 font-mono-num text-xl font-bold text-white">8</div>
                 </div>
                 <div>
-                  <div className="text-[11px] text-slate-300/70">Nilai Ekonomi Pangan</div>
+                  <div className="text-[11px] text-slate-300/75">Nilai Ekonomi Pangan</div>
                   <div className="mt-0.5 font-mono-num text-lg font-bold text-[#34D399] sm:text-xl">
                     {formatCurrencyMiliar(panganSummary.estimatedEconomicValueMiliar)}
                   </div>
@@ -213,7 +244,7 @@ export function SectorPortalView({
               </div>
             </div>
 
-            <div className="hidden lg:col-span-4 lg:flex lg:items-end lg:justify-end">
+            <div className="relative z-10 hidden lg:col-span-4 lg:flex lg:items-end lg:justify-end">
               <BantenLandmarkArt className="block w-full max-w-[340px] select-none pointer-events-none opacity-95" />
             </div>
           </div>
@@ -245,12 +276,12 @@ export function SectorPortalView({
                   key={sector.id}
                   type="button"
                   onClick={() => handleCardAction(sector)}
-                  className={`group flex h-full flex-col justify-between rounded-2xl border text-left transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${
+                  className={`group flex h-full flex-col justify-between rounded-xl border text-left transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E52]/50 ${
                     isBalancedTwoCol ? 'p-7' : 'p-6'
                   } ${
                     isActive
-                      ? 'border-emerald-500/50 bg-white shadow-[0_14px_34px_-22px_rgba(0,168,112,0.55)] hover:-translate-y-0.5 hover:border-emerald-500 dark:border-emerald-600/60 dark:bg-[#0B1728] dark:hover:border-emerald-400'
-                      : 'border-slate-200/85 bg-white/85 hover:-translate-y-0.5 hover:border-slate-300 hover:bg-white dark:border-slate-800 dark:bg-[#0B1728]/70 dark:hover:border-slate-700 dark:hover:bg-[#0B1728]'
+                      ? 'border-[#0B6E52]/40 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:-translate-y-0.5 hover:border-[#0B6E52] hover:shadow-[0_10px_24px_-14px_rgba(15,23,42,0.18)] dark:border-emerald-700/60 dark:bg-[#0D1827] dark:hover:border-emerald-500'
+                      : 'border-slate-200/90 bg-white hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_8px_20px_-14px_rgba(15,23,42,0.14)] dark:border-slate-800 dark:bg-[#0D1827]/85 dark:hover:border-slate-700 dark:hover:bg-[#0D1827]'
                   }`}
                 >
                   <div>

@@ -1,6 +1,7 @@
 import type { SectorId } from '@/data/sectors';
+import { normalizeRole, ROLE_META, type UserRole } from '@/services/rbac';
 
-export type UserRole = 'eksekutif' | 'admin';
+export type { UserRole };
 
 export interface AuthUser {
   email: string;
@@ -38,31 +39,41 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     email: 'eksekutif@bantenprov.go.id',
     password: 'banten2026',
     name: 'Dr. H. Ahmad Fauzi',
-    role: 'eksekutif',
-    roleLabel: 'Pimpinan Eksekutif',
+    role: 'super_admin',
+    roleLabel: 'Super Admin Portal',
     unit: 'Sekretariat Daerah Provinsi Banten',
     allowedSectors: ALL_SECTOR_IDS,
-    accessSummary: 'Akses lintas sektor (Portal 6 Sektor)',
+    accessSummary: 'Super Admin · Portal 6 Sektor & RBAC',
   },
   {
     email: 'pertanian@bantenprov.go.id',
     password: 'pertanian2026',
     name: 'Ir. Budi Santoso',
-    role: 'eksekutif',
+    role: 'kepala_opd',
     roleLabel: 'Kepala Dinas Pertanian',
     unit: 'Dinas Pertanian Provinsi Banten',
     allowedSectors: ['pangan', 'perkebunan'],
-    accessSummary: '2 Sektor · Pangan & Perkebunan',
+    accessSummary: 'Kepala OPD · 2 Sektor (Pantau & Ekspor)',
   },
   {
     email: 'admin@bantenprov.go.id',
     password: 'admin2026',
     name: 'Rina Kusuma',
-    role: 'admin',
-    roleLabel: 'Administrator CMS',
+    role: 'admin_cms',
+    roleLabel: 'Operator CMS Pangan',
     unit: 'Dinas Pertanian & Ketahanan Pangan',
     allowedSectors: ['pangan'],
-    accessSummary: 'Langsung masuk · Khusus Sektor Pangan',
+    accessSummary: 'Admin CMS · Khusus Sektor Pangan',
+  },
+  {
+    email: 'viewer@bantenprov.go.id',
+    password: 'viewer2026',
+    name: 'Dewi Kartika',
+    role: 'viewer',
+    roleLabel: 'Analis / Viewer',
+    unit: 'Bappeda Provinsi Banten',
+    allowedSectors: ['pangan'],
+    accessSummary: 'Viewer · Baca Saja (Tanpa CMS)',
   },
 ];
 
@@ -79,11 +90,12 @@ export function loadAuthSession(): AuthUser | null {
       window.localStorage.getItem(AUTH_STORAGE_KEY) ??
       window.sessionStorage.getItem(AUTH_STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<AuthUser>;
+    const parsed = JSON.parse(raw) as Partial<AuthUser> & { role?: string };
     if (!parsed?.email || !parsed?.name || !parsed?.role) return null;
 
+    const role = normalizeRole(parsed.role);
     const fallbackSectors: SectorId[] =
-      parsed.role === 'eksekutif' ? ALL_SECTOR_IDS : ['pangan'];
+      role === 'super_admin' ? ALL_SECTOR_IDS : ['pangan'];
     const allowedSectors =
       Array.isArray(parsed.allowedSectors) && parsed.allowedSectors.length > 0
         ? parsed.allowedSectors
@@ -92,15 +104,15 @@ export function loadAuthSession(): AuthUser | null {
     return {
       email: parsed.email,
       name: parsed.name,
-      role: parsed.role,
-      roleLabel: parsed.roleLabel ?? (parsed.role === 'eksekutif' ? 'Pimpinan Eksekutif' : 'Administrator CMS'),
+      role,
+      roleLabel: parsed.roleLabel ?? ROLE_META[role].label,
       unit: parsed.unit ?? 'Pemerintah Provinsi Banten',
       allowedSectors,
       accessSummary:
         parsed.accessSummary ??
         (allowedSectors.length > 1
-          ? `Akses lintas sektor (Portal ${allowedSectors.length} Sektor)`
-          : 'Langsung masuk · Khusus Sektor Pangan'),
+          ? `${ROLE_META[role].shortLabel} · Portal ${allowedSectors.length} Sektor`
+          : `${ROLE_META[role].shortLabel} · Khusus Sektor Pangan`),
       loggedInAt: parsed.loggedInAt ?? new Date().toISOString(),
     };
   } catch {
@@ -153,11 +165,13 @@ export function authenticateDemoUser(
     };
   }
 
+  const role = normalizeRole(match.role);
+
   return {
     user: {
       email: match.email,
       name: match.name,
-      role: match.role,
+      role,
       roleLabel: match.roleLabel,
       unit: match.unit,
       allowedSectors: match.allowedSectors,

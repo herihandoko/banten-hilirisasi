@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { Fragment, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -6,16 +6,27 @@ import {
   History,
   Layers,
   LogOut,
+  Lock,
   Moon,
   Plus,
   RotateCcw,
   Shield,
+  ShieldCheck,
   Sun,
   Trash2,
   Users,
 } from 'lucide-react';
 import type { SectorIconKey, SectorMeta, SectorStatus } from '@/data/sectors';
 import { getUserInitials, type AuthUser, type DemoAccount, type UserRole } from '@/services/authStore';
+import {
+  ALL_ROLES,
+  cloneRolePermissions,
+  DEFAULT_ROLE_PERMISSIONS,
+  hasPermission,
+  PERMISSION_LIST,
+  ROLE_META,
+  type PermissionKey,
+} from '@/services/rbac';
 import {
   appendPortalAudit,
   createInitialPortalConfig,
@@ -25,8 +36,9 @@ import { getSectorIcon } from '@/components/views/SectorPortalView';
 import { PemprovLogo } from '@/components/PemprovLogo';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Input, Textarea } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { FormActions, FormField, FormSection } from '@/components/ui/form-field';
 import { ModalDialog } from '@/components/ui/dialog';
 import {
   Table,
@@ -47,15 +59,15 @@ interface PortalCmsViewProps {
   onToggleTheme: () => void;
 }
 
-type PortalCmsTab = 'sectors' | 'users' | 'audit';
+type PortalCmsTab = 'sectors' | 'users' | 'rbac' | 'audit';
 
 const ACCENT_PRESETS = [
-  { label: 'Emerald', bg: 'bg-emerald-500/12 dark:bg-emerald-500/15', text: 'text-emerald-700 dark:text-emerald-400' },
-  { label: 'Sky Blue', bg: 'bg-sky-500/12 dark:bg-sky-500/15', text: 'text-sky-700 dark:text-sky-400' },
-  { label: 'Amber', bg: 'bg-amber-500/12 dark:bg-amber-500/15', text: 'text-amber-700 dark:text-amber-400' },
-  { label: 'Indigo', bg: 'bg-indigo-500/12 dark:bg-indigo-500/15', text: 'text-indigo-700 dark:text-indigo-400' },
-  { label: 'Rose', bg: 'bg-rose-500/12 dark:bg-rose-500/15', text: 'text-rose-700 dark:text-rose-400' },
-  { label: 'Teal', bg: 'bg-teal-500/12 dark:bg-teal-500/15', text: 'text-teal-700 dark:text-teal-400' },
+  { label: 'Emerald', swatch: 'bg-emerald-500', bg: 'bg-emerald-500/12 dark:bg-emerald-500/15', text: 'text-emerald-700 dark:text-emerald-400' },
+  { label: 'Sky Blue', swatch: 'bg-sky-500', bg: 'bg-sky-500/12 dark:bg-sky-500/15', text: 'text-sky-700 dark:text-sky-400' },
+  { label: 'Amber', swatch: 'bg-amber-500', bg: 'bg-amber-500/12 dark:bg-amber-500/15', text: 'text-amber-700 dark:text-amber-400' },
+  { label: 'Indigo', swatch: 'bg-indigo-500', bg: 'bg-indigo-500/12 dark:bg-indigo-500/15', text: 'text-indigo-700 dark:text-indigo-400' },
+  { label: 'Rose', swatch: 'bg-rose-500', bg: 'bg-rose-500/12 dark:bg-rose-500/15', text: 'text-rose-700 dark:text-rose-400' },
+  { label: 'Teal', swatch: 'bg-teal-500', bg: 'bg-teal-500/12 dark:bg-teal-500/15', text: 'text-teal-700 dark:text-teal-400' },
 ];
 
 const ICON_OPTIONS: Array<{ key: SectorIconKey; label: string }> = [
@@ -116,7 +128,20 @@ export function PortalCmsView({
   isDark,
   onToggleTheme,
 }: PortalCmsViewProps) {
-  const [activeTab, setActiveTab] = useState<PortalCmsTab>('sectors');
+  const canManageSectors = hasPermission(user.role, 'portal:manage_sectors', portalConfig.rolePermissions);
+  const canManageUsers = hasPermission(user.role, 'portal:manage_users', portalConfig.rolePermissions);
+  const canManageRbac = hasPermission(user.role, 'portal:manage_rbac', portalConfig.rolePermissions);
+  const canViewAudit = hasPermission(user.role, 'audit:view', portalConfig.rolePermissions);
+
+  const initialTab: PortalCmsTab = canManageSectors
+    ? 'sectors'
+    : canManageUsers
+    ? 'users'
+    : canManageRbac
+    ? 'rbac'
+    : 'audit';
+
+  const [activeTab, setActiveTab] = useState<PortalCmsTab>(initialTab);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
@@ -146,8 +171,8 @@ export function PortalCmsView({
     name: '',
     email: '',
     password: '',
-    role: 'eksekutif' as UserRole,
-    roleLabel: 'Pimpinan OPD',
+    role: 'kepala_opd' as UserRole,
+    roleLabel: 'Kepala OPD',
     unit: '',
     allowedSectors: ['pangan'] as string[],
   });
@@ -248,6 +273,7 @@ export function PortalCmsView({
     }));
 
     const nextConfig: PortalConfig = {
+      ...portalConfig,
       sectors: nextSectors,
       accounts: nextAccounts,
       auditLogs: appendPortalAudit(
@@ -283,6 +309,7 @@ export function PortalCmsView({
     });
 
     onUpdateConfig({
+      ...portalConfig,
       sectors: nextSectors,
       accounts: nextAccounts,
       auditLogs: appendPortalAudit(
@@ -303,7 +330,7 @@ export function PortalCmsView({
       name: '',
       email: '',
       password: '',
-      role: 'eksekutif',
+      role: 'kepala_opd',
       roleLabel: 'Kepala OPD',
       unit: '',
       allowedSectors: ['pangan'],
@@ -366,9 +393,7 @@ export function PortalCmsView({
       email,
       password,
       role: userForm.role,
-      roleLabel:
-        userForm.roleLabel.trim() ||
-        (userForm.role === 'eksekutif' ? 'Pimpinan Eksekutif' : 'Administrator CMS'),
+      roleLabel: userForm.roleLabel.trim() || ROLE_META[userForm.role].label,
       unit: userForm.unit.trim() || 'Pemerintah Provinsi Banten',
       allowedSectors: userForm.allowedSectors,
       accessSummary: buildAccessSummary(userForm.allowedSectors, portalConfig.sectors),
@@ -381,6 +406,7 @@ export function PortalCmsView({
       : [...portalConfig.accounts, nextAccount];
 
     onUpdateConfig({
+      ...portalConfig,
       sectors: portalConfig.sectors,
       accounts: nextAccounts,
       auditLogs: appendPortalAudit(
@@ -407,6 +433,7 @@ export function PortalCmsView({
       (a) => a.email.toLowerCase() !== acc.email.toLowerCase()
     );
     onUpdateConfig({
+      ...portalConfig,
       sectors: portalConfig.sectors,
       accounts: nextAccounts,
       auditLogs: appendPortalAudit(
@@ -419,6 +446,52 @@ export function PortalCmsView({
     showNotice(`Akun "${acc.name}" telah dihapus.`);
   };
 
+  const handleToggleRolePermission = (role: UserRole, permission: PermissionKey) => {
+    if (!canManageRbac) return;
+    if (role === 'super_admin' && permission === 'portal:manage_rbac') return;
+
+    const currentList = portalConfig.rolePermissions[role] ?? [];
+    const exists = currentList.includes(permission);
+    const nextList = exists
+      ? currentList.filter((p) => p !== permission)
+      : [...currentList, permission];
+
+    const permMeta = PERMISSION_LIST.find((p) => p.key === permission);
+    const nextPermissions = {
+      ...portalConfig.rolePermissions,
+      [role]: nextList,
+    };
+
+    onUpdateConfig({
+      ...portalConfig,
+      rolePermissions: nextPermissions,
+      auditLogs: appendPortalAudit(
+        portalConfig,
+        user.name,
+        'RBAC',
+        `${exists ? 'Mencabut' : 'Memberikan'} izin "${permMeta?.label ?? permission}" untuk peran ${ROLE_META[role].shortLabel}.`
+      ),
+    });
+    showNotice(
+      `Izin "${permMeta?.label ?? permission}" untuk ${ROLE_META[role].shortLabel} telah ${exists ? 'dicabut' : 'diaktifkan'}.`
+    );
+  };
+
+  const handleResetRbacDefault = () => {
+    if (!canManageRbac) return;
+    onUpdateConfig({
+      ...portalConfig,
+      rolePermissions: cloneRolePermissions(DEFAULT_ROLE_PERMISSIONS),
+      auditLogs: appendPortalAudit(
+        portalConfig,
+        user.name,
+        'RBAC',
+        'Mengembalikan matriks izin peran (RBAC) ke pengaturan bawaan.'
+      ),
+    });
+    showNotice('Matriks RBAC dikembalikan ke pengaturan bawaan.');
+  };
+
   const handleResetDefault = () => {
     const initial = createInitialPortalConfig();
     onUpdateConfig({
@@ -429,7 +502,7 @@ export function PortalCmsView({
           timestamp: new Date().toISOString(),
           actor: user.name,
           category: 'Sistem',
-          action: 'Mengembalikan daftar sektor dan akun demo ke pengaturan bawaan.',
+          action: 'Mengembalikan daftar sektor, RBAC, dan akun demo ke pengaturan bawaan.',
         },
       ],
     });
@@ -492,43 +565,65 @@ export function PortalCmsView({
           </div>
         )}
 
-        {/* Controls Bar: Segmented Tabs + Reset */}
+        {/* Controls Bar: RBAC-aware Segmented Tabs + Reset */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200/85 bg-white p-1 shadow-xs dark:border-slate-800 dark:bg-[#0B1728]">
             {[
-              { id: 'sectors' as PortalCmsTab, label: `Kelola Sektor (${portalConfig.sectors.length})`, icon: Layers },
-              { id: 'users' as PortalCmsTab, label: `Pengguna & Akses (${portalConfig.accounts.length})`, icon: Users },
-              { id: 'audit' as PortalCmsTab, label: 'Riwayat Perubahan', icon: History },
-            ].map((tab) => {
-              const Icon = tab.icon;
-              const active = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                    active
-                      ? 'bg-[#0F2942] text-white dark:bg-[#00A870]'
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
+              canManageSectors && {
+                id: 'sectors' as PortalCmsTab,
+                label: `Kelola Sektor (${portalConfig.sectors.length})`,
+                icon: Layers,
+              },
+              canManageUsers && {
+                id: 'users' as PortalCmsTab,
+                label: `Pengguna & Akses (${portalConfig.accounts.length})`,
+                icon: Users,
+              },
+              canManageRbac && {
+                id: 'rbac' as PortalCmsTab,
+                label: 'Hak Akses (RBAC)',
+                icon: ShieldCheck,
+              },
+              canViewAudit && {
+                id: 'audit' as PortalCmsTab,
+                label: 'Riwayat Perubahan',
+                icon: History,
+              },
+            ]
+              .filter(Boolean)
+              .map((rawTab) => {
+                const tab = rawTab as { id: PortalCmsTab; label: string; icon: typeof Layers };
+                const Icon = tab.icon;
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                      active
+                        ? 'bg-[#0F2942] text-white dark:bg-[#0B6E52]'
+                        : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
           </div>
 
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setConfirmResetOpen(true)}
-            className="rounded-xl self-start sm:self-auto"
-          >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Reset Bawaan</span>
-          </Button>
+          {canManageRbac && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setConfirmResetOpen(true)}
+              className="rounded-lg self-start sm:self-auto"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Reset Bawaan</span>
+            </Button>
+          )}
         </div>
 
         {/* Tab 1: Kelola Sektor */}
@@ -690,7 +785,10 @@ export function PortalCmsView({
                         </TableCell>
                         <TableCell>
                           <div className="text-xs font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap">
-                            {acc.roleLabel}
+                            {acc.roleLabel}{' '}
+                            <span className="text-[10.5px] font-semibold text-emerald-700 dark:text-emerald-400">
+                              · {ROLE_META[acc.role]?.shortLabel ?? acc.role}
+                            </span>
                           </div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400">
                             {acc.unit}
@@ -744,8 +842,128 @@ export function PortalCmsView({
           </Card>
         )}
 
-        {/* Tab 3: Riwayat Perubahan */}
-        {activeTab === 'audit' && (
+        {/* Tab 3: Matriks RBAC (Role-Based Access Control) */}
+        {activeTab === 'rbac' && canManageRbac && (
+          <Card>
+            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <CardTitle>Matriks Hak Akses Berbasis Peran (RBAC)</CardTitle>
+                <CardDescription className="mt-1">
+                  Centang izin yang diperbolehkan untuk tiap peran. Perubahan langsung membatasi menu sidebar, akses Portal, serta tombol tambah/ubah/hapus di seluruh aplikasi.
+                </CardDescription>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleResetRbacDefault}
+                className="rounded-lg shrink-0"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Reset Matriks RBAC</span>
+              </Button>
+            </CardHeader>
+            <CardContent className="px-0 pb-3">
+              {/* Role Overview Strip */}
+              <div className="grid grid-cols-1 gap-3 border-y border-slate-100 bg-slate-50/70 px-6 py-4 dark:border-slate-800/80 dark:bg-slate-900/35 sm:grid-cols-2 lg:grid-cols-4">
+                {ALL_ROLES.map((roleId) => {
+                  const meta = ROLE_META[roleId];
+                  const userCount = portalConfig.accounts.filter((a) => a.role === roleId).length;
+                  const permCount = (portalConfig.rolePermissions[roleId] ?? []).length;
+                  return (
+                    <div key={roleId} className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-[#0B1E30] dark:text-white">
+                          {meta.shortLabel}
+                        </span>
+                        <span className="font-mono-num text-[10.5px] font-medium text-emerald-700 dark:text-emerald-400">
+                          {userCount} akun · {permCount}/{PERMISSION_LIST.length} izin
+                        </span>
+                      </div>
+                      <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                        {meta.description}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="min-w-[260px]">Izin Sistem / Fitur</TableHead>
+                    {ALL_ROLES.map((roleId) => (
+                      <TableHead key={roleId} className="text-center whitespace-nowrap">
+                        {ROLE_META[roleId].shortLabel}
+                      </TableHead>
+                    ))}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {(['Dashboard & Laporan', 'CMS Data Sektor', 'Administrasi Portal'] as const).map(
+                    (groupName) => (
+                      <Fragment key={`group-${groupName}`}>
+                        <TableRow
+                          className="bg-slate-50/80 hover:bg-slate-50/80 dark:bg-slate-900/50 dark:hover:bg-slate-900/50"
+                        >
+                          <TableCell
+                            colSpan={ALL_ROLES.length + 1}
+                            className="py-2 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-slate-500 dark:text-slate-400"
+                          >
+                            {groupName}
+                          </TableCell>
+                        </TableRow>
+                        {PERMISSION_LIST.filter((p) => p.group === groupName).map((perm) => (
+                          <TableRow key={perm.key}>
+                            <TableCell>
+                              <div className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                                {perm.label}
+                              </div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                {perm.description}
+                              </div>
+                            </TableCell>
+                            {ALL_ROLES.map((roleId) => {
+                              const checked = (portalConfig.rolePermissions[roleId] ?? []).includes(
+                                perm.key
+                              );
+                              const locked =
+                                roleId === 'super_admin' && Boolean(perm.lockedForSuperAdmin);
+                              return (
+                                <TableCell key={roleId} className="text-center">
+                                  <div className="inline-flex items-center justify-center">
+                                    {locked ? (
+                                      <span
+                                        title="Izin ini dikunci untuk mencegah Super Admin terkunci dari sistem."
+                                        className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-emerald-50 text-[#0B6E52] dark:bg-emerald-950/60 dark:text-emerald-400"
+                                      >
+                                        <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                                      </span>
+                                    ) : (
+                                      <input
+                                        type="checkbox"
+                                        checked={checked}
+                                        onChange={() => handleToggleRolePermission(roleId, perm.key)}
+                                        aria-label={`${perm.label} untuk ${ROLE_META[roleId].shortLabel}`}
+                                        className="h-4 w-4 rounded border-slate-300 accent-[#0B6E52] cursor-pointer"
+                                      />
+                                    )}
+                                  </div>
+                                </TableCell>
+                              );
+                            })}
+                          </TableRow>
+                        ))}
+                      </Fragment>
+                    )
+                  )}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Tab 4: Riwayat Perubahan */}
+        {activeTab === 'audit' && canViewAudit && (
           <Card>
             <CardHeader>
               <CardTitle>Riwayat Perubahan Portal</CardTitle>
@@ -799,185 +1017,193 @@ export function PortalCmsView({
         description="Perubahan akan langsung tersinkronisasi ke halaman Portal dan dropdown sidebar."
         maxWidthClass="max-w-xl"
       >
-        <form onSubmit={handleSaveSector} className="space-y-4">
+        <form onSubmit={handleSaveSector} className="space-y-5">
           {sectorError && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200">
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200">
               {sectorError}
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Nama Lengkap Sektor
-              </label>
+          {/* Live Preview Strip */}
+          {(() => {
+            const PreviewIcon = getSectorIcon(editingSectorId ?? 'custom', sectorForm.iconKey);
+            const previewAccent = ACCENT_PRESETS[sectorForm.accentIndex] ?? ACCENT_PRESETS[0];
+            return (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/80 px-4 py-3 dark:border-slate-800 dark:bg-slate-900/50">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${previewAccent.bg}`}>
+                    <PreviewIcon className={`h-5 w-5 ${previewAccent.text}`} aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="truncate font-display text-sm font-bold text-[#0F2942] dark:text-white">
+                      {sectorForm.name.trim() || 'Nama Sektor Baru'}
+                    </div>
+                    <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                      {sectorForm.leadAgency.trim() || 'OPD Pengampu Provinsi Banten'}
+                    </div>
+                  </div>
+                </div>
+                <span
+                  className={`shrink-0 text-[11px] font-semibold ${
+                    sectorForm.status === 'active'
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  {sectorForm.phaseLabel.trim() || (sectorForm.status === 'active' ? 'Aktif' : 'Rencana')}
+                </span>
+              </div>
+            );
+          })()}
+
+          <FormSection title="Identitas & Status Sektor">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <FormField label="Nama Lengkap Sektor" required>
+                <Input
+                  value={sectorForm.name}
+                  onChange={(e) => setSectorForm((p) => ({ ...p, name: e.target.value }))}
+                  placeholder="mis. Pariwisata & Ekraf"
+                  required
+                />
+              </FormField>
+              <FormField label="Nama Singkat" hint="Dropdown">
+                <Input
+                  value={sectorForm.shortName}
+                  onChange={(e) => setSectorForm((p) => ({ ...p, shortName: e.target.value }))}
+                  placeholder="mis. Pariwisata"
+                />
+              </FormField>
+              <FormField label="Status Modul">
+                <Select
+                  value={sectorForm.status}
+                  onChange={(e) =>
+                    setSectorForm((p) => ({
+                      ...p,
+                      status: e.target.value as SectorStatus,
+                    }))
+                  }
+                >
+                  <option value="active">Aktif (Bisa Dibuka)</option>
+                  <option value="upcoming">Segera / Rencana</option>
+                </Select>
+              </FormField>
+              <FormField label="Label Fase">
+                <Input
+                  value={sectorForm.phaseLabel}
+                  onChange={(e) => setSectorForm((p) => ({ ...p, phaseLabel: e.target.value }))}
+                  placeholder="Tahap 2 · Segera"
+                />
+              </FormField>
+            </div>
+          </FormSection>
+
+          <FormSection title="Tampilan Visual">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <FormField label="Ikon Sektor">
+                <Select
+                  value={sectorForm.iconKey}
+                  onChange={(e) =>
+                    setSectorForm((p) => ({
+                      ...p,
+                      iconKey: e.target.value as SectorIconKey,
+                    }))
+                  }
+                >
+                  {ICON_OPTIONS.map((opt) => (
+                    <option key={opt.key} value={opt.key}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+              <FormField label="Warna Aksen">
+                <div className="grid grid-cols-6 gap-1.5 pt-1">
+                  {ACCENT_PRESETS.map((preset, idx) => {
+                    const selected = sectorForm.accentIndex === idx;
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => setSectorForm((p) => ({ ...p, accentIndex: idx }))}
+                        title={preset.label}
+                        aria-label={`Warna ${preset.label}`}
+                        className={`flex h-8 w-full items-center justify-center rounded-xl border transition-all cursor-pointer ${
+                          selected
+                            ? 'border-[#0F2942] bg-slate-100 ring-2 ring-[#0F2942]/15 dark:border-emerald-400 dark:bg-slate-800 dark:ring-emerald-400/20'
+                            : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900'
+                        }`}
+                      >
+                        <span className={`h-3.5 w-3.5 rounded-full ${preset.swatch}`} />
+                      </button>
+                    );
+                  })}
+                </div>
+              </FormField>
+            </div>
+          </FormSection>
+
+          <FormSection title="OPD & Rencana Hilirisasi">
+            <FormField label="OPD Pengampu">
               <Input
-                value={sectorForm.name}
-                onChange={(e) => setSectorForm((p) => ({ ...p, name: e.target.value }))}
-                placeholder="mis. Pariwisata & Ekraf"
-                required
+                value={sectorForm.leadAgency}
+                onChange={(e) => setSectorForm((p) => ({ ...p, leadAgency: e.target.value }))}
+                placeholder="mis. Dinas Pariwisata Provinsi Banten"
               />
+            </FormField>
+
+            <FormField label="Deskripsi Singkat">
+              <Textarea
+                rows={2}
+                value={sectorForm.description}
+                onChange={(e) => setSectorForm((p) => ({ ...p, description: e.target.value }))}
+                placeholder="Ringkasan fokus hilirisasi sektor..."
+              />
+            </FormField>
+
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <FormField label="Wilayah Prioritas" hint="Pisah koma">
+                <Input
+                  value={sectorForm.priorityRegions}
+                  onChange={(e) =>
+                    setSectorForm((p) => ({ ...p, priorityRegions: e.target.value }))
+                  }
+                  placeholder="Kab. Pandeglang, Kab. Lebak"
+                />
+              </FormField>
+              <FormField label="Komoditas Utama" hint="Pisah koma">
+                <Input
+                  value={sectorForm.plannedCommodities}
+                  onChange={(e) =>
+                    setSectorForm((p) => ({ ...p, plannedCommodities: e.target.value }))
+                  }
+                  placeholder="Padi, Jagung, Kelapa"
+                />
+              </FormField>
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Nama Singkat (Dropdown)
-              </label>
+
+            <FormField label="Target Produk Hilir" hint="Pisah koma">
               <Input
-                value={sectorForm.shortName}
-                onChange={(e) => setSectorForm((p) => ({ ...p, shortName: e.target.value }))}
-                placeholder="mis. Pariwisata"
+                value={sectorForm.targetOutputs}
+                onChange={(e) => setSectorForm((p) => ({ ...p, targetOutputs: e.target.value }))}
+                placeholder="Tepung Beras, VCO, Keripik"
               />
-            </div>
-          </div>
+            </FormField>
+          </FormSection>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Status Modul
-              </label>
-              <Select
-                value={sectorForm.status}
-                onChange={(e) =>
-                  setSectorForm((p) => ({
-                    ...p,
-                    status: e.target.value as SectorStatus,
-                  }))
-                }
-              >
-                <option value="active">Aktif (Bisa Dibuka)</option>
-                <option value="upcoming">Segera / Rencana</option>
-              </Select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Label Fase
-              </label>
-              <Input
-                value={sectorForm.phaseLabel}
-                onChange={(e) => setSectorForm((p) => ({ ...p, phaseLabel: e.target.value }))}
-                placeholder="Tahap 2 · Segera"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Ikon Sektor
-              </label>
-              <Select
-                value={sectorForm.iconKey}
-                onChange={(e) =>
-                  setSectorForm((p) => ({
-                    ...p,
-                    iconKey: e.target.value as SectorIconKey,
-                  }))
-                }
-              >
-                {ICON_OPTIONS.map((opt) => (
-                  <option key={opt.key} value={opt.key}>
-                    {opt.label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Warna Aksen
-              </label>
-              <Select
-                value={String(sectorForm.accentIndex)}
-                onChange={(e) =>
-                  setSectorForm((p) => ({
-                    ...p,
-                    accentIndex: Number(e.target.value),
-                  }))
-                }
-              >
-                {ACCENT_PRESETS.map((preset, idx) => (
-                  <option key={preset.label} value={String(idx)}>
-                    {preset.label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-              OPD Pengampu
-            </label>
-            <Input
-              value={sectorForm.leadAgency}
-              onChange={(e) => setSectorForm((p) => ({ ...p, leadAgency: e.target.value }))}
-              placeholder="mis. Dinas Pariwisata Provinsi Banten"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-              Deskripsi Singkat
-            </label>
-            <textarea
-              rows={2}
-              value={sectorForm.description}
-              onChange={(e) => setSectorForm((p) => ({ ...p, description: e.target.value }))}
-              placeholder="Ringkasan fokus hilirisasi sektor..."
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#00A870] focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Wilayah Prioritas (pisah koma)
-              </label>
-              <Input
-                value={sectorForm.priorityRegions}
-                onChange={(e) =>
-                  setSectorForm((p) => ({ ...p, priorityRegions: e.target.value }))
-                }
-                placeholder="Kab. Pandeglang, Kab. Lebak"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Komoditas Utama (pisah koma)
-              </label>
-              <Input
-                value={sectorForm.plannedCommodities}
-                onChange={(e) =>
-                  setSectorForm((p) => ({ ...p, plannedCommodities: e.target.value }))
-                }
-                placeholder="Padi, Jagung, Kelapa"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-              Target Produk Hilir (pisah koma)
-            </label>
-            <Input
-              value={sectorForm.targetOutputs}
-              onChange={(e) => setSectorForm((p) => ({ ...p, targetOutputs: e.target.value }))}
-              placeholder="Tepung Beras, VCO, Keripik"
-            />
-          </div>
-
-          <div className="flex items-center justify-end gap-2 border-t border-slate-200/80 pt-4 dark:border-slate-800">
+          <FormActions>
             <Button
               type="button"
               variant="outline"
               size="sm"
+              className="rounded-xl"
               onClick={() => setSectorModalOpen(false)}
             >
               Batal
             </Button>
-            <Button type="submit" variant="emerald" size="sm">
+            <Button type="submit" variant="emerald" size="sm" className="rounded-xl px-5">
               {editingSectorId ? 'Simpan Perubahan' : 'Tambahkan Sektor'}
             </Button>
-          </div>
+          </FormActions>
         </form>
       </ModalDialog>
 
@@ -989,137 +1215,135 @@ export function PortalCmsView({
         description="Tentukan sektor yang boleh diakses akun ini untuk mengatur routing Portal otomatis."
         maxWidthClass="max-w-lg"
       >
-        <form onSubmit={handleSaveUser} className="space-y-4">
+        <form onSubmit={handleSaveUser} className="space-y-5">
           {userError && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200">
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200">
               {userError}
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Nama Lengkap
-              </label>
-              <Input
-                value={userForm.name}
-                onChange={(e) => setUserForm((p) => ({ ...p, name: e.target.value }))}
-                placeholder="Nama pejabat / admin"
-                required
-              />
+          <FormSection title="Identitas & Kredensial">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <FormField label="Nama Lengkap" required>
+                <Input
+                  value={userForm.name}
+                  onChange={(e) => setUserForm((p) => ({ ...p, name: e.target.value }))}
+                  placeholder="Nama pejabat / admin"
+                  required
+                />
+              </FormField>
+              <FormField label="Jabatan / Label Peran">
+                <Input
+                  value={userForm.roleLabel}
+                  onChange={(e) => setUserForm((p) => ({ ...p, roleLabel: e.target.value }))}
+                  placeholder="mis. Kepala Dinas"
+                />
+              </FormField>
+              <FormField label="Email Kedinasan" required>
+                <Input
+                  type="email"
+                  value={userForm.email}
+                  onChange={(e) => setUserForm((p) => ({ ...p, email: e.target.value }))}
+                  placeholder="nama@bantenprov.go.id"
+                  required
+                />
+              </FormField>
+              <FormField label="Kata Sandi Simulasi" required>
+                <Input
+                  value={userForm.password}
+                  onChange={(e) => setUserForm((p) => ({ ...p, password: e.target.value }))}
+                  placeholder="banten2026"
+                  required
+                />
+              </FormField>
+              <FormField label="Peran RBAC">
+                <Select
+                  value={userForm.role}
+                  onChange={(e) => {
+                    const nextRole = e.target.value as UserRole;
+                    setUserForm((p) => ({
+                      ...p,
+                      role: nextRole,
+                      roleLabel: p.roleLabel || ROLE_META[nextRole].label,
+                    }));
+                  }}
+                >
+                  {ALL_ROLES.map((r) => (
+                    <option key={r} value={r}>
+                      {ROLE_META[r].label} ({ROLE_META[r].scopeBadge})
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+              <FormField label="Unit / OPD">
+                <Input
+                  value={userForm.unit}
+                  onChange={(e) => setUserForm((p) => ({ ...p, unit: e.target.value }))}
+                  placeholder="Dinas Provinsi Banten"
+                />
+              </FormField>
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Jabatan / Label Peran
-              </label>
-              <Input
-                value={userForm.roleLabel}
-                onChange={(e) => setUserForm((p) => ({ ...p, roleLabel: e.target.value }))}
-                placeholder="mis. Kepala Dinas"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Email Kedinasan
-              </label>
-              <Input
-                type="email"
-                value={userForm.email}
-                onChange={(e) => setUserForm((p) => ({ ...p, email: e.target.value }))}
-                placeholder="nama@bantenprov.go.id"
-                required
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Kata Sandi Simulasi
-              </label>
-              <Input
-                value={userForm.password}
-                onChange={(e) => setUserForm((p) => ({ ...p, password: e.target.value }))}
-                placeholder="banten2026"
-                required
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Tipe Akses
-              </label>
-              <Select
-                value={userForm.role}
-                onChange={(e) =>
-                  setUserForm((p) => ({ ...p, role: e.target.value as UserRole }))
-                }
-              >
-                <option value="eksekutif">Eksekutif / Pimpinan</option>
-                <option value="admin">Administrator CMS</option>
-              </Select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Unit / OPD
-              </label>
-              <Input
-                value={userForm.unit}
-                onChange={(e) => setUserForm((p) => ({ ...p, unit: e.target.value }))}
-                placeholder="Dinas Provinsi Banten"
-              />
-            </div>
-          </div>
-
-          <div>
-            <div className="mb-1.5 flex items-center justify-between">
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Hak Akses Sektor ({userForm.allowedSectors.length} dipilih)
-              </label>
-              <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-                {getRoutingPreviewLabel(userForm.allowedSectors.length)}
+            <p className="mt-2.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+              <strong className="text-slate-700 dark:text-slate-200">
+                Hak izin peran {ROLE_META[userForm.role].shortLabel}:
+              </strong>{' '}
+              {ROLE_META[userForm.role].description}{' '}
+              <span className="font-mono-num text-[#0B6E52] dark:text-emerald-400">
+                ({(portalConfig.rolePermissions[userForm.role] ?? []).length}/{PERMISSION_LIST.length} izin aktif)
               </span>
-            </div>
+            </p>
+          </FormSection>
+
+          <FormSection
+            title={`Hak Akses Sektor (${userForm.allowedSectors.length} dipilih)`}
+            description={`Mode tampilan otomatis: ${getRoutingPreviewLabel(userForm.allowedSectors.length)}`}
+          >
             <div className="grid grid-cols-2 gap-2">
               {portalConfig.sectors.map((sector) => {
                 const checked = userForm.allowedSectors.includes(sector.id);
+                const SIcon = getSectorIcon(sector.id, sector.iconKey);
                 return (
                   <label
                     key={sector.id}
-                    className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs transition-colors cursor-pointer select-none ${
+                    className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-xs transition-all cursor-pointer select-none ${
                       checked
-                        ? 'border-emerald-500/70 bg-emerald-50/70 font-semibold text-emerald-900 dark:border-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-200'
-                        : 'border-slate-200 bg-slate-50/60 text-slate-600 hover:bg-white dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-300'
+                        ? 'border-emerald-500/75 bg-emerald-50/75 font-semibold text-emerald-900 shadow-[0_2px_8px_-4px_rgba(0,168,112,0.45)] dark:border-emerald-600 dark:bg-emerald-950/45 dark:text-emerald-200'
+                        : 'border-slate-200/90 bg-slate-50/60 text-slate-600 hover:border-slate-300 hover:bg-white dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-300'
                     }`}
                   >
                     <input
                       type="checkbox"
                       checked={checked}
                       onChange={() => toggleUserSector(sector.id)}
-                      className="h-3.5 w-3.5 rounded accent-[#00A870]"
+                      className="h-3.5 w-3.5 shrink-0 rounded accent-[#00A870]"
+                    />
+                    <SIcon
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        checked ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'
+                      }`}
+                      aria-hidden="true"
                     />
                     <span className="truncate">{sector.shortName}</span>
                   </label>
                 );
               })}
             </div>
-          </div>
+          </FormSection>
 
-          <div className="flex items-center justify-end gap-2 border-t border-slate-200/80 pt-4 dark:border-slate-800">
+          <FormActions>
             <Button
               type="button"
               variant="outline"
               size="sm"
+              className="rounded-xl"
               onClick={() => setUserModalOpen(false)}
             >
               Batal
             </Button>
-            <Button type="submit" variant="emerald" size="sm">
+            <Button type="submit" variant="emerald" size="sm" className="rounded-xl px-5">
               {editingEmail ? 'Simpan Perubahan' : 'Tambahkan Pengguna'}
             </Button>
-          </div>
+          </FormActions>
         </form>
       </ModalDialog>
 

@@ -34,8 +34,9 @@ import type {
 import { formatCurrencyMiliar, formatNumber, formatPercent } from '@/lib/utils';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Input, Textarea } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { FormActions, FormField, FormSection } from '@/components/ui/form-field';
 import { ModalDialog } from '@/components/ui/dialog';
 import {
   Table,
@@ -46,15 +47,37 @@ import {
   TableRow,
 } from '@/components/ui/table';
 
+export interface CmsRbacPermissions {
+  canCreate: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  canExport: boolean;
+}
+
+const DEFAULT_CMS_PERMS: CmsRbacPermissions = {
+  canCreate: true,
+  canEdit: true,
+  canDelete: true,
+  canExport: true,
+};
+
 interface CmsViewProps {
   dataset: CmsDataset;
   filters: DashboardFilters;
   onUpdateDataset: (next: CmsDataset) => void;
+  permissions?: CmsRbacPermissions;
 }
 
 type CmsTab = 'produksi' | 'komoditas' | 'industri' | 'wilayah';
 
-export function CmsView({ dataset, filters, onUpdateDataset }: CmsViewProps) {
+export function CmsView({
+  dataset,
+  filters,
+  onUpdateDataset,
+  permissions = DEFAULT_CMS_PERMS,
+}: CmsViewProps) {
+  const { canCreate, canEdit, canDelete, canExport } = permissions;
+  const isReadOnly = !canCreate && !canEdit && !canDelete;
   const [activeTab, setActiveTab] = useState<CmsTab>('produksi');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -560,19 +583,28 @@ export function CmsView({ dataset, filters, onUpdateDataset }: CmsViewProps) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" className="rounded-xl" onClick={handleExportJsonBackup}>
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Backup JSON</span>
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="rounded-xl text-rose-700 hover:bg-rose-50 hover:text-rose-800 dark:text-rose-400 dark:hover:bg-rose-950/40"
-              onClick={() => setConfirmResetOpen(true)}
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Reset Simulasi Awal</span>
-            </Button>
+            {canExport && (
+              <Button variant="outline" size="sm" className="rounded-lg" onClick={handleExportJsonBackup}>
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Backup JSON</span>
+              </Button>
+            )}
+            {canDelete && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-lg text-rose-700 hover:bg-rose-50 hover:text-rose-800 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                onClick={() => setConfirmResetOpen(true)}
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Reset Simulasi Awal</span>
+              </Button>
+            )}
+            {isReadOnly && (
+              <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                Mode Baca Saja (RBAC)
+              </span>
+            )}
           </div>
         </CardHeader>
 
@@ -674,35 +706,41 @@ export function CmsView({ dataset, filters, onUpdateDataset }: CmsViewProps) {
                 />
               </div>
 
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".xlsx,.xls"
-                onChange={handleImportExcel}
-                className="hidden"
-              />
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-9 rounded-xl"
-                onClick={handleDownloadTemplate}
-              >
-                <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Template Excel</span>
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-9 rounded-xl"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Import Excel</span>
-              </Button>
-              <Button variant="emerald" size="sm" className="h-9 rounded-xl" onClick={openCreateProduction}>
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Tambah Data</span>
-              </Button>
+              {canExport && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-9 rounded-lg"
+                  onClick={handleDownloadTemplate}
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Template Excel</span>
+                </Button>
+              )}
+              {canCreate && (
+                <>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".xlsx,.xls"
+                    onChange={handleImportExcel}
+                    className="hidden"
+                  />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-9 rounded-lg"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Import Excel</span>
+                  </Button>
+                  <Button variant="emerald" size="sm" className="h-9 rounded-lg" onClick={openCreateProduction}>
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Tambah Data</span>
+                  </Button>
+                </>
+              )}
             </div>
           </CardHeader>
 
@@ -751,24 +789,31 @@ export function CmsView({ dataset, filters, onUpdateDataset }: CmsViewProps) {
                       </TableCell>
                       <TableCell className="text-right whitespace-nowrap">
                         <div className="inline-flex items-center justify-end gap-1">
-                          <button
-                            type="button"
-                            onClick={() => openEditProduction(row)}
-                            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-[#0F2942] dark:hover:bg-slate-800 dark:hover:text-sky-400 cursor-pointer"
-                            title="Edit data"
-                            aria-label={`Edit ${row.commodityName} ${row.regionName}`}
-                          >
-                            <Edit3 className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => deleteProductionRecord(row)}
-                            className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400 cursor-pointer"
-                            title="Hapus data"
-                            aria-label={`Hapus ${row.commodityName} ${row.regionName}`}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => openEditProduction(row)}
+                              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-[#0F2942] dark:hover:bg-slate-800 dark:hover:text-sky-400 cursor-pointer"
+                              title="Edit data"
+                              aria-label={`Edit ${row.commodityName} ${row.regionName}`}
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => deleteProductionRecord(row)}
+                              className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400 cursor-pointer"
+                              title="Hapus data"
+                              aria-label={`Hapus ${row.commodityName} ${row.regionName}`}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          {!canEdit && !canDelete && (
+                            <span className="text-[11px] text-slate-400">—</span>
+                          )}
                         </div>
                       </TableCell>
                     </TableRow>
@@ -854,18 +899,22 @@ export function CmsView({ dataset, filters, onUpdateDataset }: CmsViewProps) {
                       {c.developmentPotential}
                     </TableCell>
                     <TableCell className="text-right whitespace-nowrap">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="h-8 rounded-lg px-2.5 text-xs"
-                        onClick={() => {
-                          setEditingComm({ ...c });
-                          setCommModalOpen(true);
-                        }}
-                      >
-                        <Edit3 className="h-3.5 w-3.5" />
-                        <span>Ubah</span>
-                      </Button>
+                      {canEdit ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-8 rounded-lg px-2.5 text-xs"
+                          onClick={() => {
+                            setEditingComm({ ...c });
+                            setCommModalOpen(true);
+                          }}
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                          <span>Ubah</span>
+                        </Button>
+                      ) : (
+                        <span className="text-[11px] text-slate-400">—</span>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -885,10 +934,12 @@ export function CmsView({ dataset, filters, onUpdateDataset }: CmsViewProps) {
                 Tambahkan atau perbarui profil pabrik, RMU, dan sentra IKM pangan di Provinsi Banten
               </CardDescription>
             </div>
-            <Button variant="emerald" size="sm" className="h-9 rounded-xl" onClick={openCreateIndustry}>
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Tambah Industri</span>
-            </Button>
+            {canCreate && (
+              <Button variant="emerald" size="sm" className="h-9 rounded-lg" onClick={openCreateIndustry}>
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Tambah Industri</span>
+              </Button>
+            )}
           </CardHeader>
 
           <CardContent className="px-0 pb-2">
@@ -928,22 +979,29 @@ export function CmsView({ dataset, filters, onUpdateDataset }: CmsViewProps) {
                     </TableCell>
                     <TableCell className="text-right whitespace-nowrap">
                       <div className="inline-flex items-center justify-end gap-1">
-                        <button
-                          type="button"
-                          onClick={() => openEditIndustry(ind)}
-                          className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-[#0F2942] dark:hover:bg-slate-800 dark:hover:text-sky-400 cursor-pointer"
-                          title="Edit industri"
-                        >
-                          <Edit3 className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => deleteIndustry(ind)}
-                          className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400 cursor-pointer"
-                          title="Hapus industri"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => openEditIndustry(ind)}
+                            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-[#0F2942] dark:hover:bg-slate-800 dark:hover:text-sky-400 cursor-pointer"
+                            title="Edit industri"
+                          >
+                            <Edit3 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => deleteIndustry(ind)}
+                            className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400 cursor-pointer"
+                            title="Hapus industri"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        {!canEdit && !canDelete && (
+                          <span className="text-[11px] text-slate-400">—</span>
+                        )}
                       </div>
                     </TableCell>
                   </TableRow>
@@ -984,15 +1042,17 @@ export function CmsView({ dataset, filters, onUpdateDataset }: CmsViewProps) {
                       {reg.strategicNote}
                     </p>
                   </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-8 rounded-lg shrink-0"
-                    onClick={() => openEditRegion(reg)}
-                  >
-                    <Edit3 className="h-3.5 w-3.5" />
-                    <span>Edit Profil</span>
-                  </Button>
+                  {canEdit && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-8 rounded-lg shrink-0"
+                      onClick={() => openEditRegion(reg)}
+                    >
+                      <Edit3 className="h-3.5 w-3.5" />
+                      <span>Edit Profil</span>
+                    </Button>
+                  )}
                 </div>
               ))}
             </CardContent>
@@ -1041,215 +1101,199 @@ export function CmsView({ dataset, filters, onUpdateDataset }: CmsViewProps) {
         title={editingProdId ? 'Edit Data Produksi & Hilirisasi' : 'Tambah Data Produksi & Hilirisasi'}
         description="Perubahan akan langsung memperbarui ringkasan KPI, grafik, peta, dan tabel laporan."
       >
-        <form onSubmit={saveProductionRecord} className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Tahun
-              </label>
-              <Select
-                value={String(prodForm.year)}
-                onChange={(e) => setProdForm({ ...prodForm, year: Number(e.target.value) })}
-              >
-                {AVAILABLE_YEARS.map((y) => (
-                  <option key={y} value={y}>
-                    {y}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Bulan
-              </label>
-              <Select
-                value={String(prodForm.month)}
-                onChange={(e) => setProdForm({ ...prodForm, month: Number(e.target.value) })}
-              >
-                {MONTH_NAMES.map((m, i) => (
-                  <option key={m} value={i + 1}>
-                    {m}
-                  </option>
-                ))}
-              </Select>
-            </div>
+        <form onSubmit={saveProductionRecord} className="space-y-5">
+          <FormSection title="Periode, Wilayah & Komoditas">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <FormField label="Tahun" required>
+                <Select
+                  value={String(prodForm.year)}
+                  onChange={(e) => setProdForm({ ...prodForm, year: Number(e.target.value) })}
+                >
+                  {AVAILABLE_YEARS.map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+              <FormField label="Bulan" required>
+                <Select
+                  value={String(prodForm.month)}
+                  onChange={(e) => setProdForm({ ...prodForm, month: Number(e.target.value) })}
+                >
+                  {MONTH_NAMES.map((m, i) => (
+                    <option key={m} value={i + 1}>
+                      {m}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
 
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Kabupaten / Kota
-              </label>
-              <Select
-                value={prodForm.regionCode}
-                onChange={(e) =>
-                  setProdForm({ ...prodForm, regionCode: e.target.value as RegionCode })
-                }
-              >
-                {dataset.regions.map((r) => (
-                  <option key={r.code} value={r.code}>
-                    {r.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Komoditas Pangan
-              </label>
-              <Select
-                value={prodForm.commodityId}
-                onChange={(e) => {
-                  const nextId = e.target.value as CommodityId;
-                  const meta = dataset.commodities.find((c) => c.id === nextId);
-                  setProdForm({
-                    ...prodForm,
-                    commodityId: nextId,
-                    processedProduct: meta?.primaryProcessed ?? prodForm.processedProduct,
-                  });
-                }}
-              >
-                {dataset.commodities.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
+              <FormField label="Kabupaten / Kota" required>
+                <Select
+                  value={prodForm.regionCode}
+                  onChange={(e) =>
+                    setProdForm({ ...prodForm, regionCode: e.target.value as RegionCode })
+                  }
+                >
+                  {dataset.regions.map((r) => (
+                    <option key={r.code} value={r.code}>
+                      {r.name}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+              <FormField label="Komoditas Pangan" required>
+                <Select
+                  value={prodForm.commodityId}
+                  onChange={(e) => {
+                    const nextId = e.target.value as CommodityId;
+                    const meta = dataset.commodities.find((c) => c.id === nextId);
+                    setProdForm({
+                      ...prodForm,
+                      commodityId: nextId,
+                      processedProduct: meta?.primaryProcessed ?? prodForm.processedProduct,
+                    });
+                  }}
+                >
+                  {dataset.commodities.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
 
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Jenis Produk Olahan
-              </label>
-              <Input
-                value={prodForm.processedProduct}
-                list="cms-processed-options"
-                onChange={(e) => setProdForm({ ...prodForm, processedProduct: e.target.value })}
-                required
-              />
-              <datalist id="cms-processed-options">
-                {activeProdCommodity?.processedOptions.map((opt) => (
-                  <option key={opt} value={opt} />
-                ))}
-              </datalist>
+              <FormField label="Jenis Produk Olahan" required className="sm:col-span-2">
+                <Input
+                  value={prodForm.processedProduct}
+                  list="cms-processed-options"
+                  onChange={(e) => setProdForm({ ...prodForm, processedProduct: e.target.value })}
+                  required
+                />
+                <datalist id="cms-processed-options">
+                  {activeProdCommodity?.processedOptions.map((opt) => (
+                    <option key={opt} value={opt} />
+                  ))}
+                </datalist>
+              </FormField>
             </div>
+          </FormSection>
 
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Produksi Bahan Baku (Ton)
-              </label>
-              <Input
-                type="number"
-                min={0}
-                value={prodForm.rawProductionTon}
-                onChange={(e) =>
-                  setProdForm({ ...prodForm, rawProductionTon: Number(e.target.value) })
-                }
-                required
-              />
+          <FormSection title="Volume Produksi & Kapasitas">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <FormField label="Produksi Bahan Baku" hint="Ton" required>
+                <Input
+                  type="number"
+                  min={0}
+                  className="font-mono-num"
+                  value={prodForm.rawProductionTon}
+                  onChange={(e) =>
+                    setProdForm({ ...prodForm, rawProductionTon: Number(e.target.value) })
+                  }
+                  required
+                />
+              </FormField>
+              <FormField label="Volume Hasil Olahan" hint="Ton" required>
+                <Input
+                  type="number"
+                  min={0}
+                  className="font-mono-num"
+                  value={prodForm.processedVolumeTon}
+                  onChange={(e) =>
+                    setProdForm({ ...prodForm, processedVolumeTon: Number(e.target.value) })
+                  }
+                  required
+                />
+              </FormField>
+              <FormField label="Kebutuhan Pangan" hint="Ton" required>
+                <Input
+                  type="number"
+                  min={0}
+                  className="font-mono-num"
+                  value={prodForm.foodDemandTon}
+                  onChange={(e) =>
+                    setProdForm({ ...prodForm, foodDemandTon: Number(e.target.value) })
+                  }
+                  required
+                />
+              </FormField>
+              <FormField label="Industri Pengolahan" hint="Unit" required>
+                <Input
+                  type="number"
+                  min={0}
+                  className="font-mono-num"
+                  value={prodForm.processingUnits}
+                  onChange={(e) =>
+                    setProdForm({ ...prodForm, processingUnits: Number(e.target.value) })
+                  }
+                  required
+                />
+              </FormField>
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Volume Hasil Olahan (Ton)
-              </label>
-              <Input
-                type="number"
-                min={0}
-                value={prodForm.processedVolumeTon}
-                onChange={(e) =>
-                  setProdForm({ ...prodForm, processedVolumeTon: Number(e.target.value) })
-                }
-                required
-              />
-            </div>
+          </FormSection>
 
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Kebutuhan Pangan (Ton)
-              </label>
-              <Input
-                type="number"
-                min={0}
-                value={prodForm.foodDemandTon}
-                onChange={(e) =>
-                  setProdForm({ ...prodForm, foodDemandTon: Number(e.target.value) })
-                }
-                required
-              />
+          <FormSection title="Nilai Ekonomi & Potensi Hilirisasi">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <FormField label="Estimasi Nilai Ekonomi" hint="Rp Miliar" required>
+                <Input
+                  type="number"
+                  step="0.1"
+                  min={0}
+                  className="font-mono-num"
+                  value={prodForm.economicValueMiliar}
+                  onChange={(e) =>
+                    setProdForm({ ...prodForm, economicValueMiliar: Number(e.target.value) })
+                  }
+                  required
+                />
+              </FormField>
+              <FormField label="Tingkat Hilirisasi" hint="%" required>
+                <Input
+                  type="number"
+                  step="0.1"
+                  min={0}
+                  max={100}
+                  className="font-mono-num"
+                  value={prodForm.hilirisasiRatePct}
+                  onChange={(e) =>
+                    setProdForm({ ...prodForm, hilirisasiRatePct: Number(e.target.value) })
+                  }
+                  required
+                />
+              </FormField>
+              <FormField label="Potensi Pengembangan" className="sm:col-span-2">
+                <Select
+                  value={prodForm.developmentPotential}
+                  onChange={(e) =>
+                    setProdForm({
+                      ...prodForm,
+                      developmentPotential: e.target.value as DevelopmentPotential,
+                    })
+                  }
+                >
+                  <option value="Sangat Tinggi">Sangat Tinggi</option>
+                  <option value="Tinggi">Tinggi</option>
+                  <option value="Sedang">Sedang</option>
+                </Select>
+              </FormField>
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Jumlah Unit Industri Pengolahan
-              </label>
-              <Input
-                type="number"
-                min={0}
-                value={prodForm.processingUnits}
-                onChange={(e) =>
-                  setProdForm({ ...prodForm, processingUnits: Number(e.target.value) })
-                }
-                required
-              />
-            </div>
+          </FormSection>
 
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Estimasi Nilai Ekonomi (Rp Miliar)
-              </label>
-              <Input
-                type="number"
-                step="0.1"
-                min={0}
-                value={prodForm.economicValueMiliar}
-                onChange={(e) =>
-                  setProdForm({ ...prodForm, economicValueMiliar: Number(e.target.value) })
-                }
-                required
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Tingkat Hilirisasi (%)
-              </label>
-              <Input
-                type="number"
-                step="0.1"
-                min={0}
-                max={100}
-                value={prodForm.hilirisasiRatePct}
-                onChange={(e) =>
-                  setProdForm({ ...prodForm, hilirisasiRatePct: Number(e.target.value) })
-                }
-                required
-              />
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Potensi Pengembangan
-              </label>
-              <Select
-                value={prodForm.developmentPotential}
-                onChange={(e) =>
-                  setProdForm({
-                    ...prodForm,
-                    developmentPotential: e.target.value as DevelopmentPotential,
-                  })
-                }
-              >
-                <option value="Sangat Tinggi">Sangat Tinggi</option>
-                <option value="Tinggi">Tinggi</option>
-                <option value="Sedang">Sedang</option>
-              </Select>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
-            <Button type="button" variant="outline" onClick={() => setProdModalOpen(false)}>
+          <FormActions>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="rounded-xl"
+              onClick={() => setProdModalOpen(false)}
+            >
               Batal
             </Button>
-            <Button type="submit" variant="emerald">
+            <Button type="submit" variant="emerald" size="sm" className="rounded-xl px-5">
               {editingProdId ? 'Simpan Perubahan' : 'Tambahkan ke Dashboard'}
             </Button>
-          </div>
+          </FormActions>
         </form>
       </ModalDialog>
 
@@ -1261,109 +1305,105 @@ export function CmsView({ dataset, filters, onUpdateDataset }: CmsViewProps) {
         description="Sesuaikan parameter produk olahan, harga acuan, serta catatan potensi pengembangan."
       >
         {editingComm && (
-          <form onSubmit={saveCommodityEdit} className="space-y-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                  Produk Olahan Primer
-                </label>
-                <Input
-                  value={editingComm.primaryProcessed}
-                  onChange={(e) =>
-                    setEditingComm({ ...editingComm, primaryProcessed: e.target.value })
-                  }
-                  required
-                />
+          <form onSubmit={saveCommodityEdit} className="space-y-5">
+            <FormSection title="Produk Olahan Utama">
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <FormField label="Produk Olahan Primer" required>
+                  <Input
+                    value={editingComm.primaryProcessed}
+                    onChange={(e) =>
+                      setEditingComm({ ...editingComm, primaryProcessed: e.target.value })
+                    }
+                    required
+                  />
+                </FormField>
+                <FormField label="Produk Olahan Sekunder" required>
+                  <Input
+                    value={editingComm.secondaryProcessed}
+                    onChange={(e) =>
+                      setEditingComm({ ...editingComm, secondaryProcessed: e.target.value })
+                    }
+                    required
+                  />
+                </FormField>
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                  Produk Olahan Sekunder
-                </label>
-                <Input
-                  value={editingComm.secondaryProcessed}
-                  onChange={(e) =>
-                    setEditingComm({ ...editingComm, secondaryProcessed: e.target.value })
-                  }
-                  required
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                  Harga Bahan Baku (Rp Juta / Ton)
-                </label>
-                <Input
-                  type="number"
-                  step="0.1"
-                  min={0}
-                  value={editingComm.basePricePerTonMillion}
-                  onChange={(e) =>
-                    setEditingComm({
-                      ...editingComm,
-                      basePricePerTonMillion: Number(e.target.value),
-                    })
-                  }
-                  required
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                  Harga Olahan (Rp Juta / Ton)
-                </label>
-                <Input
-                  type="number"
-                  step="0.1"
-                  min={0}
-                  value={editingComm.processedPricePerTonMillion}
-                  onChange={(e) =>
-                    setEditingComm({
-                      ...editingComm,
-                      processedPricePerTonMillion: Number(e.target.value),
-                    })
-                  }
-                  required
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                  Potensi Pengembangan
-                </label>
-                <Select
-                  value={editingComm.developmentPotential}
-                  onChange={(e) =>
-                    setEditingComm({
-                      ...editingComm,
-                      developmentPotential: e.target.value as DevelopmentPotential,
-                    })
-                  }
-                >
-                  <option value="Sangat Tinggi">Sangat Tinggi</option>
-                  <option value="Tinggi">Tinggi</option>
-                  <option value="Sedang">Sedang</option>
-                </Select>
-              </div>
-              <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                  Catatan Strategis Pengembangan
-                </label>
-                <textarea
-                  rows={3}
-                  value={editingComm.potentialNote}
-                  onChange={(e) =>
-                    setEditingComm({ ...editingComm, potentialNote: e.target.value })
-                  }
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                />
-              </div>
-            </div>
+            </FormSection>
 
-            <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
-              <Button type="button" variant="outline" onClick={() => setCommModalOpen(false)}>
+            <FormSection title="Harga Acuan & Potensi">
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <FormField label="Harga Bahan Baku" hint="Rp Juta/Ton" required>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    min={0}
+                    className="font-mono-num"
+                    value={editingComm.basePricePerTonMillion}
+                    onChange={(e) =>
+                      setEditingComm({
+                        ...editingComm,
+                        basePricePerTonMillion: Number(e.target.value),
+                      })
+                    }
+                    required
+                  />
+                </FormField>
+                <FormField label="Harga Hasil Olahan" hint="Rp Juta/Ton" required>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    min={0}
+                    className="font-mono-num"
+                    value={editingComm.processedPricePerTonMillion}
+                    onChange={(e) =>
+                      setEditingComm({
+                        ...editingComm,
+                        processedPricePerTonMillion: Number(e.target.value),
+                      })
+                    }
+                    required
+                  />
+                </FormField>
+                <FormField label="Potensi Pengembangan" className="sm:col-span-2">
+                  <Select
+                    value={editingComm.developmentPotential}
+                    onChange={(e) =>
+                      setEditingComm({
+                        ...editingComm,
+                        developmentPotential: e.target.value as DevelopmentPotential,
+                      })
+                    }
+                  >
+                    <option value="Sangat Tinggi">Sangat Tinggi</option>
+                    <option value="Tinggi">Tinggi</option>
+                    <option value="Sedang">Sedang</option>
+                  </Select>
+                </FormField>
+                <FormField label="Catatan Strategis Pengembangan" className="sm:col-span-2">
+                  <Textarea
+                    rows={3}
+                    value={editingComm.potentialNote}
+                    onChange={(e) =>
+                      setEditingComm({ ...editingComm, potentialNote: e.target.value })
+                    }
+                  />
+                </FormField>
+              </div>
+            </FormSection>
+
+            <FormActions>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="rounded-xl"
+                onClick={() => setCommModalOpen(false)}
+              >
                 Batal
               </Button>
-              <Button type="submit" variant="emerald">
+              <Button type="submit" variant="emerald" size="sm" className="rounded-xl px-5">
                 Simpan Komoditas
               </Button>
-            </div>
+            </FormActions>
           </form>
         )}
       </ModalDialog>
@@ -1373,165 +1413,147 @@ export function CmsView({ dataset, filters, onUpdateDataset }: CmsViewProps) {
         open={indModalOpen}
         onClose={() => setIndModalOpen(false)}
         title={editingIndId ? 'Edit Industri Pengolahan' : 'Tambah Industri Pengolahan Baru'}
+        description="Lengkapi profil lokasi, komoditas olahan, kapasitas tahunan, dan status operasional unit."
       >
-        <form onSubmit={saveIndustry} className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Nama Industri / Sentra IKM
-              </label>
-              <Input
-                value={indForm.name}
-                onChange={(e) => setIndForm({ ...indForm, name: e.target.value })}
-                placeholder="Contoh: PT Banten Agro Industri"
-                required
-              />
+        <form onSubmit={saveIndustry} className="space-y-5">
+          <FormSection title="Identitas & Lokasi Industri">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <FormField label="Nama Industri / Sentra IKM" required className="sm:col-span-2">
+                <Input
+                  value={indForm.name}
+                  onChange={(e) => setIndForm({ ...indForm, name: e.target.value })}
+                  placeholder="Contoh: PT Banten Agro Industri"
+                  required
+                />
+              </FormField>
+              <FormField label="Kabupaten / Kota" required>
+                <Select
+                  value={indForm.regionCode}
+                  onChange={(e) =>
+                    setIndForm({ ...indForm, regionCode: e.target.value as RegionCode })
+                  }
+                >
+                  {dataset.regions.map((r) => (
+                    <option key={r.code} value={r.code}>
+                      {r.name}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+              <FormField label="Komoditas Utama" required>
+                <Select
+                  value={indForm.commodityId}
+                  onChange={(e) => {
+                    const cid = e.target.value as CommodityId;
+                    const meta = dataset.commodities.find((c) => c.id === cid);
+                    setIndForm({
+                      ...indForm,
+                      commodityId: cid,
+                      processedProduct: meta?.primaryProcessed ?? indForm.processedProduct,
+                    });
+                  }}
+                >
+                  {dataset.commodities.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+              <FormField label="Produk Olahan" required>
+                <Input
+                  value={indForm.processedProduct}
+                  onChange={(e) => setIndForm({ ...indForm, processedProduct: e.target.value })}
+                  required
+                />
+              </FormField>
+              <FormField label="Skala Usaha">
+                <Select
+                  value={indForm.scale}
+                  onChange={(e) =>
+                    setIndForm({
+                      ...indForm,
+                      scale: e.target.value as ProcessingIndustryUnit['scale'],
+                    })
+                  }
+                >
+                  <option value="Besar">Besar</option>
+                  <option value="Menengah">Menengah</option>
+                  <option value="IKM / Sentra">IKM / Sentra</option>
+                </Select>
+              </FormField>
             </div>
+          </FormSection>
 
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Kabupaten / Kota
-              </label>
-              <Select
-                value={indForm.regionCode}
-                onChange={(e) =>
-                  setIndForm({ ...indForm, regionCode: e.target.value as RegionCode })
-                }
-              >
-                {dataset.regions.map((r) => (
-                  <option key={r.code} value={r.code}>
-                    {r.name}
-                  </option>
-                ))}
-              </Select>
+          <FormSection title="Kapasitas & Operasional">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <FormField label="Kapasitas Tahunan" hint="Ton" required>
+                <Input
+                  type="number"
+                  min={0}
+                  className="font-mono-num"
+                  value={indForm.annualCapacityTon}
+                  onChange={(e) =>
+                    setIndForm({ ...indForm, annualCapacityTon: Number(e.target.value) })
+                  }
+                  required
+                />
+              </FormField>
+              <FormField label="Utilisasi" hint="%" required>
+                <Input
+                  type="number"
+                  min={0}
+                  max={100}
+                  className="font-mono-num"
+                  value={indForm.utilizationPct}
+                  onChange={(e) =>
+                    setIndForm({ ...indForm, utilizationPct: Number(e.target.value) })
+                  }
+                  required
+                />
+              </FormField>
+              <FormField label="Tenaga Kerja" hint="Orang" required>
+                <Input
+                  type="number"
+                  min={0}
+                  className="font-mono-num"
+                  value={indForm.workforce}
+                  onChange={(e) => setIndForm({ ...indForm, workforce: Number(e.target.value) })}
+                  required
+                />
+              </FormField>
+              <FormField label="Status Operasional">
+                <Select
+                  value={indForm.status}
+                  onChange={(e) =>
+                    setIndForm({
+                      ...indForm,
+                      status: e.target.value as ProcessingIndustryUnit['status'],
+                    })
+                  }
+                >
+                  <option value="Beroperasi Optimal">Beroperasi Optimal</option>
+                  <option value="Ekspansi Kapasitas">Ekspansi Kapasitas</option>
+                  <option value="Perlu Kemitraan Hulu">Perlu Kemitraan Hulu</option>
+                </Select>
+              </FormField>
             </div>
+          </FormSection>
 
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Komoditas Utama
-              </label>
-              <Select
-                value={indForm.commodityId}
-                onChange={(e) => {
-                  const cid = e.target.value as CommodityId;
-                  const meta = dataset.commodities.find((c) => c.id === cid);
-                  setIndForm({
-                    ...indForm,
-                    commodityId: cid,
-                    processedProduct: meta?.primaryProcessed ?? indForm.processedProduct,
-                  });
-                }}
-              >
-                {dataset.commodities.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Produk Olahan
-              </label>
-              <Input
-                value={indForm.processedProduct}
-                onChange={(e) => setIndForm({ ...indForm, processedProduct: e.target.value })}
-                required
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Skala Usaha
-              </label>
-              <Select
-                value={indForm.scale}
-                onChange={(e) =>
-                  setIndForm({
-                    ...indForm,
-                    scale: e.target.value as ProcessingIndustryUnit['scale'],
-                  })
-                }
-              >
-                <option value="Besar">Besar</option>
-                <option value="Menengah">Menengah</option>
-                <option value="IKM / Sentra">IKM / Sentra</option>
-              </Select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Kapasitas Tahunan (Ton)
-              </label>
-              <Input
-                type="number"
-                min={0}
-                value={indForm.annualCapacityTon}
-                onChange={(e) =>
-                  setIndForm({ ...indForm, annualCapacityTon: Number(e.target.value) })
-                }
-                required
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Utilisasi (%)
-              </label>
-              <Input
-                type="number"
-                min={0}
-                max={100}
-                value={indForm.utilizationPct}
-                onChange={(e) =>
-                  setIndForm({ ...indForm, utilizationPct: Number(e.target.value) })
-                }
-                required
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Tenaga Kerja (Orang)
-              </label>
-              <Input
-                type="number"
-                min={0}
-                value={indForm.workforce}
-                onChange={(e) => setIndForm({ ...indForm, workforce: Number(e.target.value) })}
-                required
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Status Operasional
-              </label>
-              <Select
-                value={indForm.status}
-                onChange={(e) =>
-                  setIndForm({
-                    ...indForm,
-                    status: e.target.value as ProcessingIndustryUnit['status'],
-                  })
-                }
-              >
-                <option value="Beroperasi Optimal">Beroperasi Optimal</option>
-                <option value="Ekspansi Kapasitas">Ekspansi Kapasitas</option>
-                <option value="Perlu Kemitraan Hulu">Perlu Kemitraan Hulu</option>
-              </Select>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
-            <Button type="button" variant="outline" onClick={() => setIndModalOpen(false)}>
+          <FormActions>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="rounded-xl"
+              onClick={() => setIndModalOpen(false)}
+            >
               Batal
             </Button>
-            <Button type="submit" variant="emerald">
+            <Button type="submit" variant="emerald" size="sm" className="rounded-xl px-5">
               {editingIndId ? 'Simpan Industri' : 'Tambahkan Industri'}
             </Button>
-          </div>
+          </FormActions>
         </form>
       </ModalDialog>
 
@@ -1540,52 +1562,52 @@ export function CmsView({ dataset, filters, onUpdateDataset }: CmsViewProps) {
         open={regModalOpen}
         onClose={() => setRegModalOpen(false)}
         title={`Edit Profil Wilayah: ${editingRegion?.name ?? ''}`}
+        description="Informasi ini ditampilkan pada panel detail Peta Persebaran Provinsi Banten."
+        maxWidthClass="max-w-lg"
       >
         {editingRegion && (
           <form onSubmit={saveRegionEdit} className="space-y-4">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Nama Klaster / Sentra Industri Wilayah
-              </label>
-              <Input
-                value={editingRegion.industrialHubName}
-                onChange={(e) =>
-                  setEditingRegion({ ...editingRegion, industrialHubName: e.target.value })
-                }
-                required
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Komoditas Unggulan (pisahkan dengan koma)
-              </label>
-              <Input
-                value={regTopCommoditiesText}
-                onChange={(e) => setRegTopCommoditiesText(e.target.value)}
-                required
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Catatan Strategis Wilayah
-              </label>
-              <textarea
-                rows={3}
-                value={editingRegion.strategicNote}
-                onChange={(e) =>
-                  setEditingRegion({ ...editingRegion, strategicNote: e.target.value })
-                }
-                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-              />
-            </div>
-            <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
-              <Button type="button" variant="outline" onClick={() => setRegModalOpen(false)}>
+            <FormSection title="Profil Sentra Hilirisasi">
+              <FormField label="Nama Klaster / Sentra Industri Wilayah" required>
+                <Input
+                  value={editingRegion.industrialHubName}
+                  onChange={(e) =>
+                    setEditingRegion({ ...editingRegion, industrialHubName: e.target.value })
+                  }
+                  required
+                />
+              </FormField>
+              <FormField label="Komoditas Unggulan" hint="Pisah koma" required>
+                <Input
+                  value={regTopCommoditiesText}
+                  onChange={(e) => setRegTopCommoditiesText(e.target.value)}
+                  required
+                />
+              </FormField>
+              <FormField label="Catatan Strategis Wilayah">
+                <Textarea
+                  rows={3}
+                  value={editingRegion.strategicNote}
+                  onChange={(e) =>
+                    setEditingRegion({ ...editingRegion, strategicNote: e.target.value })
+                  }
+                />
+              </FormField>
+            </FormSection>
+            <FormActions>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="rounded-xl"
+                onClick={() => setRegModalOpen(false)}
+              >
                 Batal
               </Button>
-              <Button type="submit" variant="emerald">
+              <Button type="submit" variant="emerald" size="sm" className="rounded-xl px-5">
                 Simpan Profil
               </Button>
-            </div>
+            </FormActions>
           </form>
         )}
       </ModalDialog>

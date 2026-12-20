@@ -49,6 +49,7 @@ import {
   savePortalConfig,
   type PortalConfig,
 } from '@/services/portalStore';
+import { canAccessPortalCms, hasPermission, ROLE_META } from '@/services/rbac';
 import type { DashboardFilters, NavMenuId, RegionCode } from '@/types/hilirisasi';
 import { PemprovLogo } from '@/components/PemprovLogo';
 import { BantenLandmarkArt } from '@/components/BantenLandmarkArt';
@@ -333,13 +334,23 @@ export default function App() {
     );
   }
 
+  const canViewCms = hasPermission(currentUser.role, 'cms:view', portalConfig.rolePermissions);
+  const canCreateCms = hasPermission(currentUser.role, 'cms:create', portalConfig.rolePermissions);
+  const canEditCms = hasPermission(currentUser.role, 'cms:edit', portalConfig.rolePermissions);
+  const canDeleteCms = hasPermission(currentUser.role, 'cms:delete', portalConfig.rolePermissions);
+  const canExportReport = hasPermission(currentUser.role, 'report:export', portalConfig.rolePermissions);
+  const canOpenPortalCms = canAccessPortalCms(currentUser.role, portalConfig.rolePermissions);
+  const visibleMenuGroups = MENU_GROUPS.filter(
+    (g) => g.groupId !== 'administrasi' || canViewCms
+  );
+
   const canSwitchSectors = isMultiSectorUser(currentUser);
   const effectiveSector: SectorId | null = canSwitchSectors
     ? activeSector
     : activeSector ?? currentUser.allowedSectors[0] ?? 'pangan';
 
   if (canSwitchSectors && !effectiveSector) {
-    if (portalCmsOpen) {
+    if (portalCmsOpen && canOpenPortalCms) {
       return (
         <PortalCmsView
           user={currentUser}
@@ -359,13 +370,16 @@ export default function App() {
         sectors={portalConfig.sectors}
         panganSummary={summary}
         onSelectSector={handleSelectSector}
-        onOpenPortalCms={() => setPortalCmsOpen(true)}
+        onOpenPortalCms={canOpenPortalCms ? () => setPortalCmsOpen(true) : undefined}
         onLogout={handleLogout}
         isDark={isDark}
         onToggleTheme={() => setIsDark((d) => !d)}
       />
     );
   }
+
+  const effectiveActiveMenu: NavMenuId =
+    activeMenu === 'cms' && !canViewCms ? 'overview' : activeMenu;
 
   const currentSectorMeta =
     portalConfig.sectors.find((s) => s.id === (effectiveSector ?? 'pangan')) ??
@@ -584,8 +598,8 @@ export default function App() {
             );
           })()}
 
-          {/* Collapsible Menu Groups */}
-          {MENU_GROUPS.map((group, groupIndex) => {
+          {/* Collapsible Menu Groups (RBAC filtered) */}
+          {visibleMenuGroups.map((group, groupIndex) => {
             const isExpanded = expandedGroups[group.groupId] ?? true;
             return (
               <div
@@ -767,7 +781,7 @@ export default function App() {
                   {currentUser.name}
                 </div>
                 <div className="truncate text-[10px] text-slate-500 dark:text-slate-400">
-                  {currentUser.roleLabel}
+                  {ROLE_META[currentUser.role]?.shortLabel ?? currentUser.roleLabel}
                 </div>
               </div>
             </div>
@@ -882,11 +896,17 @@ export default function App() {
             />
           )}
 
-          {activeMenu === 'cms' && (
+          {effectiveActiveMenu === 'cms' && canViewCms && (
             <CmsView
               dataset={dataset}
               filters={filters}
               onUpdateDataset={handleUpdateDataset}
+              permissions={{
+                canCreate: canCreateCms,
+                canEdit: canEditCms,
+                canDelete: canDeleteCms,
+                canExport: canExportReport,
+              }}
             />
           )}
         </main>

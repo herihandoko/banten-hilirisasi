@@ -37,15 +37,25 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle executive grid canvas texture */
+/* Subtle calm tonal canvas with delicate organic coastal contour lines (no grid/squares) */
 .bg-grid-subtle {
-  background-image: radial-gradient(rgba(15, 41, 66, 0.06) 1px, transparent 1px);
-  background-size: 24px 24px;
+  background-color: #f4f6f8;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1440' height='900' viewBox='0 0 1440 900' fill='none'%3E%3Cpath d='M-60 220C220 120 460 310 760 210C1060 110 1240 240 1500 150' stroke='%230F2942' stroke-opacity='0.04' stroke-width='1.1'/%3E%3Cpath d='M-60 280C240 175 490 360 790 265C1080 170 1260 295 1500 210' stroke='%230F2942' stroke-opacity='0.032' stroke-width='1'/%3E%3Cpath d='M-60 660C280 540 520 740 860 620C1140 520 1300 650 1500 570' stroke='%230B6E52' stroke-opacity='0.045' stroke-width='1.1'/%3E%3Cpath d='M-60 725C300 610 540 795 890 680C1170 585 1320 705 1500 635' stroke='%230F2942' stroke-opacity='0.032' stroke-width='1'/%3E%3Cpath d='M-60 785C320 675 560 845 920 740C1190 660 1340 760 1500 700' stroke='%230F2942' stroke-opacity='0.025' stroke-width='0.9'/%3E%3C/svg%3E"),
+    linear-gradient(155deg, #f8f9fb 0%, #f1f4f7 55%, #edf1f5 100%);
+  background-repeat: no-repeat, no-repeat;
+  background-size: cover, cover;
+  background-position: center, center;
 }
 
 .dark .bg-grid-subtle {
-  background-image: radial-gradient(rgba(148, 163, 184, 0.07) 1px, transparent 1px);
-  background-size: 24px 24px;
+  background-color: #09121f;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1440' height='900' viewBox='0 0 1440 900' fill='none'%3E%3Cpath d='M-60 220C220 120 460 310 760 210C1060 110 1240 240 1500 150' stroke='%23CBD5E1' stroke-opacity='0.045' stroke-width='1.1'/%3E%3Cpath d='M-60 280C240 175 490 360 790 265C1080 170 1260 295 1500 210' stroke='%23CBD5E1' stroke-opacity='0.032' stroke-width='1'/%3E%3Cpath d='M-60 660C280 540 520 740 860 620C1140 520 1300 650 1500 570' stroke='%239CC2B8' stroke-opacity='0.055' stroke-width='1.1'/%3E%3Cpath d='M-60 725C300 610 540 795 890 680C1170 585 1320 705 1500 635' stroke='%23CBD5E1' stroke-opacity='0.032' stroke-width='1'/%3E%3Cpath d='M-60 785C320 675 560 845 920 740C1190 660 1340 760 1500 700' stroke='%23CBD5E1' stroke-opacity='0.025' stroke-width='0.9'/%3E%3C/svg%3E"),
+    linear-gradient(155deg, #0b1626 0%, #09121f 55%, #070e19 100%);
+  background-repeat: no-repeat, no-repeat;
+  background-size: cover, cover;
+  background-position: center, center;
 }
 
 /* Leaflet + Tailwind v4 Preflight protection */
