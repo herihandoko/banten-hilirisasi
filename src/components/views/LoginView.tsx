@@ -340,10 +340,8 @@ export function LoginView({
             </div>
           </div>
 
-          <p className="mt-5 text-center text-[11px] text-slate-500 dark:text-slate-400">
-            {isServerMode
-              ? 'Portal Hilirisasi Provinsi Banten · Backend Express & PostgreSQL.'
-              : 'Prototype autentikasi lokal untuk demonstrasi Portal Hilirisasi Provinsi Banten.'}
+          <p className="mt-5 text-center font-mono-num text-[11px] text-slate-500 dark:text-slate-400">
+            Versi 2.0.0
           </p>
         </div>
       </main>
