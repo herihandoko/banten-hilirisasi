@@ -128,4 +128,40 @@ CREATE TABLE IF NOT EXISTS cms_audit_logs (
   action TEXT NOT NULL,
   summary TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS bapanas_price_snapshots (
+  price_date DATE NOT NULL,
+  level_harga_id SMALLINT NOT NULL CHECK (level_harga_id IN (1, 2, 3)),
+  level_label TEXT NOT NULL,
+  bapanas_id INTEGER NOT NULL,
+  canonical_key TEXT NOT NULL,
+  commodity_name TEXT NOT NULL,
+  sector_group TEXT NOT NULL,
+  internal_commodity_id TEXT,
+  unit TEXT NOT NULL,
+  price_today INTEGER NOT NULL,
+  price_yesterday INTEGER NOT NULL,
+  yesterday_date TEXT,
+  gap INTEGER NOT NULL,
+  gap_percentage DOUBLE PRECISION NOT NULL,
+  gap_change TEXT NOT NULL,
+  price_status TEXT NOT NULL,
+  source_date_label TEXT NOT NULL,
+  fetched_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (price_date, level_harga_id, bapanas_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_bapanas_level_date ON bapanas_price_snapshots(level_harga_id, price_date DESC);
+CREATE INDEX IF NOT EXISTS idx_bapanas_canonical ON bapanas_price_snapshots(canonical_key, price_date DESC);
+
+CREATE TABLE IF NOT EXISTS bapanas_sync_meta (
+  level_harga_id SMALLINT PRIMARY KEY CHECK (level_harga_id IN (1, 2, 3)),
+  level_label TEXT NOT NULL,
+  source_date_label TEXT,
+  price_date DATE,
+  last_synced_at TIMESTAMPTZ,
+  last_attempt_at TIMESTAMPTZ,
+  last_status TEXT NOT NULL DEFAULT 'never',
+  last_message TEXT
+);
 `;

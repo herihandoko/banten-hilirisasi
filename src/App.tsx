@@ -52,17 +52,21 @@ import {
 import { canAccessPortalCms, hasPermission, ROLE_META } from '@/services/rbac';
 import {
   apiFetchCms,
+  apiFetchMarketPrices,
   apiFetchPortal,
   apiLogin,
   apiLogout,
   apiResetPortal,
   apiSaveCms,
   apiSavePortal,
+  apiSyncMarketPrices,
   checkApiMode,
   clearAuthToken,
   hasAuthToken,
+  loadLocalBapanasSnapshot,
   type ApiMode,
 } from '@/services/apiClient';
+import type { MarketPricesPayload } from '@/types/marketPrices';
 import type { DashboardFilters, NavMenuId, RegionCode } from '@/types/hilirisasi';
 import { PemprovLogo } from '@/components/PemprovLogo';
 import { BantenLandmarkArt } from '@/components/BantenLandmarkArt';
@@ -209,6 +213,9 @@ export default function App() {
   const [apiMode, setApiMode] = useState<ApiMode>('local');
   const [apiModeChecked, setApiModeChecked] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [marketPrices, setMarketPrices] = useState<MarketPricesPayload | null>(null);
+  const [isSyncingMarketPrices, setIsSyncingMarketPrices] = useState(false);
+  const [marketSyncFeedback, setMarketSyncFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -221,6 +228,10 @@ export default function App() {
         setCurrentUser(null);
         setActiveSector(null);
         setPortalCmsOpen(false);
+      } else if (mode === 'local') {
+        void loadLocalBapanasSnapshot().then((snapshot) => {
+          if (active) setMarketPrices(snapshot);
+        });
       }
       setApiModeChecked(true);
     });
@@ -302,12 +313,14 @@ export default function App() {
     try {
       setSyncError(null);
       const { user } = await apiLogin(email, password);
-      const [serverPortal, serverCms] = await Promise.all([
+      const [serverPortal, serverCms, serverMarket] = await Promise.all([
         apiFetchPortal(),
         apiFetchCms(),
+        apiFetchMarketPrices().catch(() => null),
       ]);
       setPortalConfig(serverPortal);
       setDataset(serverCms);
+      if (serverMarket) setMarketPrices(serverMarket);
       setCurrentUser(user);
       setActiveSector(user.allowedSectors.length === 1 ? user.allowedSectors[0] : null);
       setPortalCmsOpen(false);
@@ -327,6 +340,37 @@ export default function App() {
     setPortalCmsOpen(false);
     setSectorMenuOpen(false);
     setActiveMenu('overview');
+  };
+
+  const handleSyncMarketPrices = async () => {
+    if (apiMode !== 'postgres') return;
+    setIsSyncingMarketPrices(true);
+    setMarketSyncFeedback(null);
+    try {
+      const result = await apiSyncMarketPrices();
+      setMarketPrices({
+        source: result.source,
+        provinceName: result.provinceName,
+        levels: result.levels,
+        syncMeta: result.syncMeta,
+      });
+      const okCount = result.syncResult.succeededLevels.length;
+      const failCount = result.syncResult.failedLevels.length;
+      setMarketSyncFeedback(
+        failCount === 0
+          ? `Sinkronisasi berhasil untuk ${okCount} level harga dari Panel Harga Bapanas.`
+          : okCount > 0
+          ? `${okCount} level berhasil diperbarui, ${failCount} level tetap memakai cache terakhir.`
+          : 'Server Bapanas sedang tidak dapat dijangkau; menampilkan cache terakhir dari PostgreSQL.'
+      );
+      window.setTimeout(() => setMarketSyncFeedback(null), 6000);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal menyinkronkan harga Bapanas.';
+      setMarketSyncFeedback(msg);
+      window.setTimeout(() => setMarketSyncFeedback(null), 6000);
+    } finally {
+      setIsSyncingMarketPrices(false);
+    }
   };
 
   const handleLogout = async () => {
@@ -976,6 +1020,15 @@ export default function App() {
               isDark={isDark}
               commodities={dataset.commodities}
               regions={dataset.regions}
+              marketPrices={marketPrices}
+              isServerMode={apiMode === 'postgres'}
+              canSyncMarketPrices={
+                canEditCms ||
+                hasPermission(currentUser.role, 'portal:manage_rbac', portalConfig.rolePermissions)
+              }
+              isSyncingMarketPrices={isSyncingMarketPrices}
+              onSyncMarketPrices={handleSyncMarketPrices}
+              marketSyncFeedback={marketSyncFeedback}
             />
           )}
 
@@ -1014,6 +1067,7 @@ export default function App() {
               tableRows={tableRows}
               isDark={isDark}
               commodities={dataset.commodities}
+              marketPrices={marketPrices}
             />
           )}
 

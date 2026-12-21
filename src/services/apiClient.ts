@@ -3,6 +3,15 @@ import type { CmsDataset } from '@/services/cmsStore';
 import type { PortalAuditEntry, PortalConfig } from '@/services/portalStore';
 import type { SectorMeta } from '@/data/sectors';
 import type { RolePermissionMatrix } from '@/services/rbac';
+import {
+  createEmptyMarketPricesPayload,
+  normalizeBapanasResponse,
+} from '@/services/bapanasNormalizer';
+import type {
+  MarketPricesPayload,
+  PriceLevelId,
+  RawBapanasResponse,
+} from '@/types/marketPrices';
 
 export type ApiMode = 'postgres' | 'local';
 
@@ -142,4 +151,47 @@ export async function apiResetCms(): Promise<CmsDataset> {
   return apiRequest<CmsDataset>('/api/cms/reset', {
     method: 'POST',
   });
+}
+
+export interface ApiMarketPricesSyncResponse extends MarketPricesPayload {
+  syncResult: {
+    succeededLevels: PriceLevelId[];
+    failedLevels: Array<{ levelHargaId: PriceLevelId; reason: string }>;
+  };
+}
+
+export async function apiFetchMarketPrices(): Promise<MarketPricesPayload> {
+  return apiRequest<MarketPricesPayload>('/api/market-prices');
+}
+
+export async function apiSyncMarketPrices(): Promise<ApiMarketPricesSyncResponse> {
+  return apiRequest<ApiMarketPricesSyncResponse>('/api/market-prices/sync', {
+    method: 'POST',
+  });
+}
+
+export async function loadLocalBapanasSnapshot(): Promise<MarketPricesPayload> {
+  try {
+    const res = await fetch('/assets/aistudio/harga-pangan-banten_03c007ab.json', {
+      cache: 'no-store',
+    });
+    if (!res.ok) return createEmptyMarketPricesPayload('snapshot');
+    const raw = (await res.json()) as RawBapanasResponse;
+    const normalized = normalizeBapanasResponse(raw, 1);
+    const payload = createEmptyMarketPricesPayload('snapshot');
+    payload.provinceName = normalized.provinceName;
+    payload.levels[1] = normalized.items;
+    payload.syncMeta[1] = {
+      levelHargaId: 1,
+      levelLabel: 'Produsen',
+      sourceDateLabel: normalized.sourceDateLabel,
+      priceDate: normalized.priceDate,
+      lastSyncedAt: null,
+      lastStatus: 'snapshot',
+      lastMessage: 'Snapshot lokal Bapanas Provinsi Banten (tingkat Produsen).',
+    };
+    return payload;
+  } catch {
+    return createEmptyMarketPricesPayload('snapshot');
+  }
 }

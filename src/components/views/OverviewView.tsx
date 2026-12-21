@@ -20,6 +20,8 @@ import {
 import { SupplyChainDiagram } from '@/components/SupplyChainDiagram';
 import { BantenMap } from '@/components/map/BantenMap';
 import { HilirisasiDataTable } from '@/components/HilirisasiDataTable';
+import { MarketPricesWidget } from '@/components/MarketPricesWidget';
+import type { MarketPricesPayload } from '@/types/marketPrices';
 
 interface OverviewViewProps {
   filters: DashboardFilters;
@@ -36,6 +38,12 @@ interface OverviewViewProps {
   isDark: boolean;
   commodities?: CommodityMeta[];
   regions?: RegionMeta[];
+  marketPrices?: MarketPricesPayload | null;
+  isServerMode?: boolean;
+  canSyncMarketPrices?: boolean;
+  isSyncingMarketPrices?: boolean;
+  onSyncMarketPrices?: () => Promise<void> | void;
+  marketSyncFeedback?: string | null;
 }
 
 export function OverviewView({
@@ -53,10 +61,25 @@ export function OverviewView({
   isDark,
   commodities,
   regions,
+  marketPrices = null,
+  isServerMode = false,
+  canSyncMarketPrices = false,
+  isSyncingMarketPrices = false,
+  onSyncMarketPrices,
+  marketSyncFeedback = null,
 }: OverviewViewProps) {
   return (
     <div className="space-y-6">
       <SummaryKpiGrid summary={summary} year={filters.year} monthlyTrend={monthlyTrend} />
+
+      <MarketPricesWidget
+        marketPrices={marketPrices}
+        isServerMode={isServerMode}
+        canSync={canSyncMarketPrices}
+        isSyncing={isSyncingMarketPrices}
+        onSync={onSyncMarketPrices}
+        syncFeedback={marketSyncFeedback}
+      />
 
       {/* Row 1: Tren Bulanan + Distribusi Jenis Pangan */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">

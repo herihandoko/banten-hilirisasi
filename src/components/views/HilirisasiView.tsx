@@ -8,6 +8,8 @@ import {
 } from '@/components/charts/DashboardCharts';
 import { SupplyChainDiagram } from '@/components/SupplyChainDiagram';
 import { HilirisasiDataTable } from '@/components/HilirisasiDataTable';
+import { ValueChainPricePanel } from '@/components/ValueChainPricePanel';
+import type { MarketPricesPayload } from '@/types/marketPrices';
 
 interface HilirisasiViewProps {
   filters: DashboardFilters;
@@ -16,6 +18,7 @@ interface HilirisasiViewProps {
   tableRows: HilirisasiTableRow[];
   isDark: boolean;
   commodities?: CommodityMeta[];
+  marketPrices?: MarketPricesPayload | null;
 }
 
 export function HilirisasiView({
@@ -25,6 +28,7 @@ export function HilirisasiView({
   tableRows,
   isDark,
   commodities = COMMODITIES,
+  marketPrices = null,
 }: HilirisasiViewProps) {
   return (
     <div className="space-y-6">
@@ -90,6 +94,8 @@ export function HilirisasiView({
           />
         </CardContent>
       </Card>
+
+      <ValueChainPricePanel marketPrices={marketPrices} />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <Card className="lg:col-span-6">

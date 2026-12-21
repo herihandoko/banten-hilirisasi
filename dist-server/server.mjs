@@ -1,8 +1,8 @@
 // server.ts
 import "dotenv/config";
 import express from "express";
-import fs from "node:fs";
-import path from "node:path";
+import fs2 from "node:fs";
+import path2 from "node:path";
 import { fileURLToPath } from "node:url";
 
 // src/server/db.ts
@@ -1054,6 +1054,42 @@ CREATE TABLE IF NOT EXISTS cms_audit_logs (
   action TEXT NOT NULL,
   summary TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS bapanas_price_snapshots (
+  price_date DATE NOT NULL,
+  level_harga_id SMALLINT NOT NULL CHECK (level_harga_id IN (1, 2, 3)),
+  level_label TEXT NOT NULL,
+  bapanas_id INTEGER NOT NULL,
+  canonical_key TEXT NOT NULL,
+  commodity_name TEXT NOT NULL,
+  sector_group TEXT NOT NULL,
+  internal_commodity_id TEXT,
+  unit TEXT NOT NULL,
+  price_today INTEGER NOT NULL,
+  price_yesterday INTEGER NOT NULL,
+  yesterday_date TEXT,
+  gap INTEGER NOT NULL,
+  gap_percentage DOUBLE PRECISION NOT NULL,
+  gap_change TEXT NOT NULL,
+  price_status TEXT NOT NULL,
+  source_date_label TEXT NOT NULL,
+  fetched_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (price_date, level_harga_id, bapanas_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_bapanas_level_date ON bapanas_price_snapshots(level_harga_id, price_date DESC);
+CREATE INDEX IF NOT EXISTS idx_bapanas_canonical ON bapanas_price_snapshots(canonical_key, price_date DESC);
+
+CREATE TABLE IF NOT EXISTS bapanas_sync_meta (
+  level_harga_id SMALLINT PRIMARY KEY CHECK (level_harga_id IN (1, 2, 3)),
+  level_label TEXT NOT NULL,
+  source_date_label TEXT,
+  price_date DATE,
+  last_synced_at TIMESTAMPTZ,
+  last_attempt_at TIMESTAMPTZ,
+  last_status TEXT NOT NULL DEFAULT 'never',
+  last_message TEXT
+);
 `;
 
 // src/server/db.ts
@@ -1791,9 +1827,531 @@ async function saveCmsDatasetToDb(dataset) {
   }
 }
 
+// src/server/bapanas.ts
+import fs from "node:fs";
+import path from "node:path";
+
+// src/types/marketPrices.ts
+var PRICE_LEVEL_LABELS = {
+  1: "Produsen",
+  2: "Pedagang Grosir",
+  3: "Konsumen"
+};
+var ALL_PRICE_LEVELS = [1, 2, 3];
+
+// src/services/bapanasNormalizer.ts
+var INDONESIAN_MONTHS = {
+  januari: "01",
+  februari: "02",
+  maret: "03",
+  april: "04",
+  mei: "05",
+  juni: "06",
+  juli: "07",
+  agustus: "08",
+  september: "09",
+  oktober: "10",
+  november: "11",
+  desember: "12"
+};
+function normalizePriceUnit(raw) {
+  const s = String(raw ?? "").trim().toLowerCase();
+  if (s.includes("liter") || s.includes("/l")) return "Rp/liter";
+  return "Rp/kg";
+}
+function parseIndonesianDateToIso(label) {
+  if (!label) return null;
+  const cleaned = label.trim().toLowerCase();
+  const matchWord = cleaned.match(/^(\d{1,2})\s+([a-z]+)\s+(\d{4})$/);
+  if (matchWord) {
+    const day = matchWord[1].padStart(2, "0");
+    const month = INDONESIAN_MONTHS[matchWord[2]];
+    const year = matchWord[3];
+    if (month) return `${year}-${month}-${day}`;
+  }
+  const matchDash = cleaned.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/);
+  if (matchDash) {
+    return `${matchDash[3]}-${matchDash[2].padStart(2, "0")}-${matchDash[1].padStart(2, "0")}`;
+  }
+  const matchIso = cleaned.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (matchIso) return cleaned;
+  return null;
+}
+function classifyCommodity(rawName) {
+  const lower = rawName.toLowerCase().trim();
+  if (lower.includes("gkp")) {
+    return { canonicalKey: "gkp", sectorGroup: "pangan", internalCommodityId: "padi" };
+  }
+  if (lower.includes("gkg")) {
+    return { canonicalKey: "gkg", sectorGroup: "pangan", internalCommodityId: "padi" };
+  }
+  if (lower.includes("beras medium")) {
+    return { canonicalKey: "beras_medium", sectorGroup: "pangan", internalCommodityId: "padi" };
+  }
+  if (lower.includes("beras premium")) {
+    return { canonicalKey: "beras_premium", sectorGroup: "pangan", internalCommodityId: "padi" };
+  }
+  if (lower.includes("beras sphp")) {
+    return { canonicalKey: "beras_sphp", sectorGroup: "pangan", internalCommodityId: "padi" };
+  }
+  if (lower.includes("jagung")) {
+    return { canonicalKey: "jagung_pipilan", sectorGroup: "pangan", internalCommodityId: "jagung" };
+  }
+  if (lower.includes("kedelai")) {
+    return { canonicalKey: "kedelai_lokal", sectorGroup: "pangan", internalCommodityId: "kedelai" };
+  }
+  if (lower.includes("bawang merah")) {
+    return { canonicalKey: "bawang_merah", sectorGroup: "pangan", internalCommodityId: "bawang_merah" };
+  }
+  if (lower.includes("bawang putih")) {
+    return { canonicalKey: "bawang_putih", sectorGroup: "pangan", internalCommodityId: null };
+  }
+  if (lower.includes("cabai merah keriting")) {
+    return { canonicalKey: "cabai_merah_keriting", sectorGroup: "pangan", internalCommodityId: "cabai" };
+  }
+  if (lower.includes("cabai merah besar")) {
+    return { canonicalKey: "cabai_merah_besar", sectorGroup: "pangan", internalCommodityId: "cabai" };
+  }
+  if (lower.includes("cabai rawit merah")) {
+    return { canonicalKey: "cabai_rawit_merah", sectorGroup: "pangan", internalCommodityId: "cabai" };
+  }
+  if (lower.includes("sapi")) {
+    return { canonicalKey: "sapi_daging", sectorGroup: "peternakan", internalCommodityId: null };
+  }
+  if (lower.includes("ayam ras pedaging") || lower.includes("daging ayam ras")) {
+    return { canonicalKey: "ayam_ras", sectorGroup: "peternakan", internalCommodityId: null };
+  }
+  if (lower.includes("telur ayam ras")) {
+    return { canonicalKey: "telur_ayam_ras", sectorGroup: "peternakan", internalCommodityId: null };
+  }
+  if (lower.includes("gula")) {
+    return { canonicalKey: "gula_konsumsi", sectorGroup: "perkebunan", internalCommodityId: null };
+  }
+  if (lower.includes("minyak goreng")) {
+    const slug2 = lower.includes("kita") ? "minyak_kita" : lower.includes("curah") ? "minyak_curah" : "minyak_kemasan";
+    return { canonicalKey: slug2, sectorGroup: "perkebunan", internalCommodityId: null };
+  }
+  const slug = lower.replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+  return { canonicalKey: slug || "komoditas", sectorGroup: "lainnya", internalCommodityId: null };
+}
+function toSafeNumber(val) {
+  const n = Number(val);
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+function toSafeSignedNumber(val) {
+  const n = Number(val);
+  return Number.isFinite(n) ? n : 0;
+}
+function normalizeBapanasResponse(raw, levelHargaId, fetchedAt = (/* @__PURE__ */ new Date()).toISOString()) {
+  const reqMeta = Array.isArray(raw.request_data) ? raw.request_data[0] : void 0;
+  const sourceDateLabel = typeof reqMeta?.today === "string" && reqMeta.today.trim() ? reqMeta.today.trim() : (/* @__PURE__ */ new Date()).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
+  const priceDate = parseIndonesianDateToIso(typeof reqMeta?.today === "string" ? reqMeta.today : null) ?? (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+  const provinceName = typeof reqMeta?.nasional === "string" && reqMeta.nasional.trim() ? reqMeta.nasional.trim() : "Banten";
+  const levelLabel = typeof reqMeta?.level_harga_desc === "string" && reqMeta.level_harga_desc.trim() ? reqMeta.level_harga_desc.trim() : PRICE_LEVEL_LABELS[levelHargaId];
+  const rows = Array.isArray(raw.data) ? raw.data : [];
+  const items = rows.filter((row) => row && row.id != null && typeof row.name === "string" && row.name.trim()).map((row) => {
+    const name = String(row.name).trim();
+    const today = Math.round(toSafeNumber(row.today));
+    const yesterday = Math.round(toSafeNumber(row.yesterday));
+    const status = today <= 0 ? "unavailable" : yesterday <= 0 ? "newly_reported" : "active";
+    const gap = status === "active" ? today - yesterday : 0;
+    const gapPercentage = status === "active" && yesterday > 0 ? Number((gap / yesterday * 100).toFixed(2)) : 0;
+    const gapChange = status !== "active" || gap === 0 ? "no_change" : gap > 0 ? "up" : "down";
+    const { canonicalKey, sectorGroup, internalCommodityId } = classifyCommodity(name);
+    const bapanasId = Math.round(toSafeSignedNumber(row.id));
+    return {
+      levelHargaId,
+      levelLabel,
+      bapanasId,
+      canonicalKey,
+      name,
+      sectorGroup,
+      internalCommodityId,
+      unit: normalizePriceUnit(row.satuan),
+      today,
+      yesterday,
+      yesterdayDate: typeof row.yesterday_date === "string" ? row.yesterday_date : null,
+      gap,
+      gapPercentage,
+      gapChange,
+      status,
+      priceDate,
+      sourceDateLabel,
+      fetchedAt
+    };
+  });
+  return { items, sourceDateLabel, priceDate, provinceName };
+}
+function createEmptySyncMeta(levelHargaId) {
+  return {
+    levelHargaId,
+    levelLabel: PRICE_LEVEL_LABELS[levelHargaId],
+    sourceDateLabel: null,
+    priceDate: null,
+    lastSyncedAt: null,
+    lastStatus: "never",
+    lastMessage: null
+  };
+}
+
+// src/server/bapanas.ts
+var BAPANAS_BASE_URL = "https://api-panelhargav2.badanpangan.go.id/api/front/harga-pangan-informasi";
+var BANTEN_PROVINCE_ID = 16;
+var FETCH_TIMEOUT_MS = 1e4;
+var AUTO_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1e3;
+var MANUAL_SYNC_COOLDOWN_MS = 5 * 60 * 1e3;
+var lastManualSyncAt = 0;
+var autoSyncTimer = null;
+var isSyncRunning = false;
+function buildBapanasUrl(levelHargaId) {
+  const url = new URL(BAPANAS_BASE_URL);
+  url.searchParams.set("province_id", String(BANTEN_PROVINCE_ID));
+  url.searchParams.set("city_id", "");
+  url.searchParams.set("level_harga_id", String(levelHargaId));
+  return url.toString();
+}
+async function fetchLevelFromBapanas(levelHargaId) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const res = await fetch(buildBapanasUrl(levelHargaId), {
+      method: "GET",
+      signal: controller.signal,
+      headers: {
+        Accept: "application/json",
+        Origin: "https://panelharga.badanpangan.go.id",
+        Referer: "https://panelharga.badanpangan.go.id/",
+        "User-Agent": "PortalHilirisasiBanten/2.0"
+      }
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const json = await res.json();
+    if (!json || json.status !== "success" || !Array.isArray(json.data)) {
+      throw new Error("Format respons Bapanas tidak sesuai.");
+    }
+    const normalized = normalizeBapanasResponse(json, levelHargaId);
+    if (normalized.items.length === 0) {
+      throw new Error("Data komoditas kosong.");
+    }
+    return normalized;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+async function saveLevelSnapshotToDb(client, levelHargaId, items, sourceDateLabel, priceDate, status) {
+  for (const item of items) {
+    await client.query(
+      `INSERT INTO bapanas_price_snapshots (
+        price_date, level_harga_id, level_label, bapanas_id, canonical_key,
+        commodity_name, sector_group, internal_commodity_id, unit,
+        price_today, price_yesterday, yesterday_date, gap, gap_percentage,
+        gap_change, price_status, source_date_label, fetched_at
+      ) VALUES (
+        $1::date,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,NOW()
+      )
+      ON CONFLICT (price_date, level_harga_id, bapanas_id) DO UPDATE SET
+        level_label = EXCLUDED.level_label,
+        canonical_key = EXCLUDED.canonical_key,
+        commodity_name = EXCLUDED.commodity_name,
+        sector_group = EXCLUDED.sector_group,
+        internal_commodity_id = EXCLUDED.internal_commodity_id,
+        unit = EXCLUDED.unit,
+        price_today = EXCLUDED.price_today,
+        price_yesterday = EXCLUDED.price_yesterday,
+        yesterday_date = EXCLUDED.yesterday_date,
+        gap = EXCLUDED.gap,
+        gap_percentage = EXCLUDED.gap_percentage,
+        gap_change = EXCLUDED.gap_change,
+        price_status = EXCLUDED.price_status,
+        source_date_label = EXCLUDED.source_date_label,
+        fetched_at = NOW()`,
+      [
+        priceDate,
+        levelHargaId,
+        item.levelLabel,
+        item.bapanasId,
+        item.canonicalKey,
+        item.name,
+        item.sectorGroup,
+        item.internalCommodityId,
+        item.unit,
+        item.today,
+        item.yesterday,
+        item.yesterdayDate,
+        item.gap,
+        item.gapPercentage,
+        item.gapChange,
+        item.status,
+        sourceDateLabel
+      ]
+    );
+  }
+  await client.query(
+    `INSERT INTO bapanas_sync_meta (
+      level_harga_id, level_label, source_date_label, price_date,
+      last_synced_at, last_attempt_at, last_status, last_message
+    ) VALUES ($1, $2, $3, $4::date, NOW(), NOW(), $5, $6)
+    ON CONFLICT (level_harga_id) DO UPDATE SET
+      level_label = EXCLUDED.level_label,
+      source_date_label = EXCLUDED.source_date_label,
+      price_date = EXCLUDED.price_date,
+      last_synced_at = NOW(),
+      last_attempt_at = NOW(),
+      last_status = EXCLUDED.last_status,
+      last_message = EXCLUDED.last_message`,
+    [
+      levelHargaId,
+      PRICE_LEVEL_LABELS[levelHargaId],
+      sourceDateLabel,
+      priceDate,
+      status,
+      status === "success" ? `Berhasil menyinkronkan ${items.length} komoditas dari Bapanas.` : `Snapshot lokal (${items.length} komoditas) dimuat sebagai cadangan awal.`
+    ]
+  );
+}
+async function recordSyncFailure(levelHargaId, message) {
+  const pool = getPool();
+  await pool.query(
+    `INSERT INTO bapanas_sync_meta (
+      level_harga_id, level_label, last_attempt_at, last_status, last_message
+    ) VALUES ($1, $2, NOW(), 'fallback', $3)
+    ON CONFLICT (level_harga_id) DO UPDATE SET
+      last_attempt_at = NOW(),
+      last_status = CASE WHEN bapanas_sync_meta.last_synced_at IS NOT NULL THEN 'fallback' ELSE 'error' END,
+      last_message = EXCLUDED.last_message`,
+    [levelHargaId, PRICE_LEVEL_LABELS[levelHargaId], message]
+  );
+}
+function loadBundledSnapshotFile() {
+  const candidates = [
+    path.resolve(process.cwd(), "dist", "assets", "aistudio", "harga-pangan-banten_03c007ab.json"),
+    path.resolve(process.cwd(), "public", "assets", "aistudio", "harga-pangan-banten_03c007ab.json")
+  ];
+  for (const filePath of candidates) {
+    try {
+      if (fs.existsSync(filePath)) {
+        const raw = fs.readFileSync(filePath, "utf8");
+        return JSON.parse(raw);
+      }
+    } catch {
+    }
+  }
+  return null;
+}
+async function seedFallbackBapanasSnapshotIfEmpty() {
+  const pool = getPool();
+  const countRes = await pool.query(
+    "SELECT COUNT(*)::text AS count FROM bapanas_price_snapshots WHERE level_harga_id = 1"
+  );
+  if (Number(countRes.rows[0]?.count ?? 0) > 0) return;
+  const raw = loadBundledSnapshotFile();
+  if (!raw) return;
+  const normalized = normalizeBapanasResponse(raw, 1);
+  if (normalized.items.length === 0) return;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await saveLevelSnapshotToDb(
+      client,
+      1,
+      normalized.items,
+      normalized.sourceDateLabel,
+      normalized.priceDate,
+      "snapshot"
+    );
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    console.error("Failed to seed fallback Bapanas snapshot:", err);
+  } finally {
+    client.release();
+  }
+}
+function getManualSyncCooldownRemainingSeconds() {
+  const elapsed = Date.now() - lastManualSyncAt;
+  if (elapsed >= MANUAL_SYNC_COOLDOWN_MS) return 0;
+  return Math.ceil((MANUAL_SYNC_COOLDOWN_MS - elapsed) / 1e3);
+}
+async function syncAllBapanasLevels(options) {
+  if (isSyncRunning) {
+    return { succeededLevels: [], failedLevels: [] };
+  }
+  isSyncRunning = true;
+  if (options?.manual) {
+    lastManualSyncAt = Date.now();
+  }
+  const succeededLevels = [];
+  const failedLevels = [];
+  try {
+    const settled = await Promise.allSettled(
+      ALL_PRICE_LEVELS.map(async (levelId) => ({
+        levelId,
+        result: await fetchLevelFromBapanas(levelId)
+      }))
+    );
+    const pool = getPool();
+    for (let i = 0; i < settled.length; i++) {
+      const outcome = settled[i];
+      const levelId = ALL_PRICE_LEVELS[i];
+      if (outcome.status === "fulfilled") {
+        const { items, sourceDateLabel, priceDate } = outcome.value.result;
+        const client = await pool.connect();
+        try {
+          await client.query("BEGIN");
+          await saveLevelSnapshotToDb(client, levelId, items, sourceDateLabel, priceDate, "success");
+          await client.query("COMMIT");
+          succeededLevels.push(levelId);
+        } catch (dbErr) {
+          await client.query("ROLLBACK");
+          const msg = "Gagal menyimpan hasil sinkronisasi ke database.";
+          failedLevels.push({ levelHargaId: levelId, reason: msg });
+          console.error(`DB save error for Bapanas level ${levelId}:`, dbErr);
+        } finally {
+          client.release();
+        }
+      } else {
+        const reason = "Server Bapanas tidak dapat dijangkau saat ini (menampilkan cache terakhir).";
+        failedLevels.push({ levelHargaId: levelId, reason });
+        await recordSyncFailure(levelId, reason).catch(() => {
+        });
+      }
+    }
+  } finally {
+    isSyncRunning = false;
+  }
+  return { succeededLevels, failedLevels };
+}
+async function fetchMarketPricesFromDb() {
+  const pool = getPool();
+  const [metaRes, rowsRes] = await Promise.all([
+    pool.query(
+      `SELECT level_harga_id, level_label, source_date_label, price_date::text AS price_date,
+              last_synced_at, last_status, last_message
+       FROM bapanas_sync_meta
+       ORDER BY level_harga_id ASC`
+    ),
+    pool.query(
+      `WITH latest_dates AS (
+         SELECT level_harga_id, MAX(price_date) AS max_date
+         FROM bapanas_price_snapshots
+         GROUP BY level_harga_id
+       )
+       SELECT s.price_date::text AS price_date, s.level_harga_id, s.level_label, s.bapanas_id,
+              s.canonical_key, s.commodity_name, s.sector_group, s.internal_commodity_id,
+              s.unit, s.price_today, s.price_yesterday, s.yesterday_date, s.gap,
+              s.gap_percentage, s.gap_change, s.price_status, s.source_date_label, s.fetched_at
+       FROM bapanas_price_snapshots s
+       JOIN latest_dates ld
+         ON ld.level_harga_id = s.level_harga_id AND ld.max_date = s.price_date
+       ORDER BY s.level_harga_id ASC, s.bapanas_id ASC`
+    )
+  ]);
+  const levels = { 1: [], 2: [], 3: [] };
+  const syncMeta = {
+    1: createEmptySyncMeta(1),
+    2: createEmptySyncMeta(2),
+    3: createEmptySyncMeta(3)
+  };
+  for (const row of metaRes.rows) {
+    const levelId = Number(row.level_harga_id);
+    if (levelId === 1 || levelId === 2 || levelId === 3) {
+      syncMeta[levelId] = {
+        levelHargaId: levelId,
+        levelLabel: String(row.level_label ?? PRICE_LEVEL_LABELS[levelId]),
+        sourceDateLabel: row.source_date_label ? String(row.source_date_label) : null,
+        priceDate: row.price_date ? String(row.price_date) : null,
+        lastSyncedAt: row.last_synced_at ? new Date(String(row.last_synced_at)).toISOString() : null,
+        lastStatus: row.last_status ?? "never",
+        lastMessage: row.last_message ? String(row.last_message) : null
+      };
+    }
+  }
+  for (const r of rowsRes.rows) {
+    const levelId = Number(r.level_harga_id);
+    if (levelId !== 1 && levelId !== 2 && levelId !== 3) continue;
+    levels[levelId].push({
+      levelHargaId: levelId,
+      levelLabel: String(r.level_label),
+      bapanasId: Number(r.bapanas_id),
+      canonicalKey: String(r.canonical_key),
+      name: String(r.commodity_name),
+      sectorGroup: r.sector_group,
+      internalCommodityId: r.internal_commodity_id ? String(r.internal_commodity_id) : null,
+      unit: String(r.unit),
+      today: Number(r.price_today),
+      yesterday: Number(r.price_yesterday),
+      yesterdayDate: r.yesterday_date ? String(r.yesterday_date) : null,
+      gap: Number(r.gap),
+      gapPercentage: Number(r.gap_percentage),
+      gapChange: r.gap_change,
+      status: r.price_status,
+      priceDate: String(r.price_date),
+      sourceDateLabel: String(r.source_date_label),
+      fetchedAt: new Date(String(r.fetched_at)).toISOString()
+    });
+  }
+  return {
+    source: "postgres",
+    provinceName: "Banten",
+    levels,
+    syncMeta
+  };
+}
+async function fetchMarketPriceHistoryFromDb(canonicalKey, days = 30) {
+  const safeDays = Math.min(Math.max(Math.round(days), 1), 180);
+  const safeKey = canonicalKey.trim().toLowerCase().replace(/[^a-z0-9_]/g, "");
+  if (!safeKey) return [];
+  const pool = getPool();
+  const res = await pool.query(
+    `SELECT price_date::text AS price_date, level_harga_id, price_today
+     FROM bapanas_price_snapshots
+     WHERE canonical_key = $1
+       AND price_today > 0
+       AND price_date >= (CURRENT_DATE - ($2::int * INTERVAL '1 day'))::date
+     ORDER BY price_date ASC, level_harga_id ASC`,
+    [safeKey, safeDays]
+  );
+  return res.rows.map((r) => ({
+    priceDate: String(r.price_date),
+    levelHargaId: Number(r.level_harga_id),
+    today: Number(r.price_today)
+  }));
+}
+function startBapanasAutoSync() {
+  if (autoSyncTimer) return;
+  void (async () => {
+    try {
+      await seedFallbackBapanasSnapshotIfEmpty();
+      const pool = getPool();
+      const freshRes = await pool.query(
+        `SELECT COUNT(*)::text AS fresh_count
+         FROM bapanas_sync_meta
+         WHERE last_status = 'success'
+           AND last_synced_at > NOW() - INTERVAL '6 hours'`
+      );
+      if (Number(freshRes.rows[0]?.fresh_count ?? 0) < 3) {
+        const res = await syncAllBapanasLevels();
+        console.log(
+          `Bapanas initial sync: ok=[${res.succeededLevels.join(",")}] failed=${res.failedLevels.length}`
+        );
+      }
+    } catch (err) {
+      console.error("Bapanas initial auto-sync skipped:", err);
+    }
+  })();
+  autoSyncTimer = setInterval(() => {
+    void syncAllBapanasLevels().catch((err) => {
+      console.error("Bapanas scheduled sync error:", err);
+    });
+  }, AUTO_SYNC_INTERVAL_MS);
+  autoSyncTimer.unref();
+}
+
 // server.ts
 var __filename = fileURLToPath(import.meta.url);
-var __dirname = path.dirname(__filename);
+var __dirname = path2.dirname(__filename);
 var PORT = Number(process.env.PORT ?? 3e3);
 var IS_PROD = process.env.NODE_ENV === "production";
 var SESSION_TTL_HOURS = 12;
@@ -2088,25 +2646,78 @@ app.post("/api/cms/reset", requireAuth, async (req, res) => {
     res.status(500).json({ error: "Gagal mereset data CMS." });
   }
 });
+app.get("/api/market-prices", requireAuth, async (_req, res) => {
+  try {
+    const payload = await fetchMarketPricesFromDb();
+    res.json(payload);
+  } catch (err) {
+    console.error("GET /api/market-prices error:", err);
+    res.status(500).json({ error: "Gagal memuat data harga pangan dari database." });
+  }
+});
+app.get("/api/market-prices/history", requireAuth, async (req, res) => {
+  try {
+    const key = typeof req.query.canonicalKey === "string" ? req.query.canonicalKey : "";
+    const daysRaw = Number(req.query.days ?? 30);
+    const history = await fetchMarketPriceHistoryFromDb(
+      key,
+      Number.isFinite(daysRaw) ? daysRaw : 30
+    );
+    res.json({ canonicalKey: key, history });
+  } catch (err) {
+    console.error("GET /api/market-prices/history error:", err);
+    res.status(500).json({ error: "Gagal memuat riwayat harga pangan." });
+  }
+});
+app.post("/api/market-prices/sync", requireAuth, async (req, res) => {
+  try {
+    const role = req.authUser.role;
+    const matrix = req.rolePermissions;
+    const canSync = hasPermission(role, "cms:edit", matrix) || hasPermission(role, "portal:manage_rbac", matrix);
+    if (!canSync) {
+      res.status(403).json({
+        error: "Peran Anda tidak memiliki izin untuk menyinkronkan harga Bapanas."
+      });
+      return;
+    }
+    const waitSec = getManualSyncCooldownRemainingSeconds();
+    if (waitSec > 0) {
+      res.status(429).json({
+        error: `Sinkronisasi baru saja dilakukan. Coba lagi dalam ${waitSec} detik.`
+      });
+      return;
+    }
+    const syncResult = await syncAllBapanasLevels({ manual: true });
+    const payload = await fetchMarketPricesFromDb();
+    res.json({
+      ...payload,
+      syncResult
+    });
+  } catch (err) {
+    console.error("POST /api/market-prices/sync error:", err);
+    res.status(500).json({ error: "Gagal menyinkronkan harga pangan Bapanas." });
+  }
+});
 async function startServer() {
   if (process.env.DATABASE_URL) {
     console.log("Connecting to PostgreSQL and running migrations/seed...");
     await initializeDatabase();
     console.log("PostgreSQL ready.");
+    startBapanasAutoSync();
   } else {
     console.log("DATABASE_URL not set; API running in local fallback detection mode.");
   }
   if (IS_PROD) {
     const distCandidates = [
-      path.resolve(process.cwd(), "dist"),
-      path.resolve(__dirname, "dist"),
-      path.resolve(__dirname, "..", "dist")
+      path2.resolve(process.cwd(), "dist"),
+      path2.resolve(__dirname, "dist"),
+      path2.resolve(__dirname, "..", "dist")
     ];
-    const distDir = distCandidates.find((dir) => fs.existsSync(dir));
+    const distDir = distCandidates.find((dir) => fs2.existsSync(dir));
     if (distDir) {
       app.use(express.static(distDir));
       app.get("*", (_req, res) => {
-        res.sendFile(path.join(distDir, "index.html"));
+        res.sendFile(path2.join(distDir, "index.html"));
       });
     }
   } else {

@@ -21,6 +21,13 @@ import {
   verifyPassword,
 } from './src/server/password.js';
 import {
+  fetchMarketPriceHistoryFromDb,
+  fetchMarketPricesFromDb,
+  getManualSyncCooldownRemainingSeconds,
+  startBapanasAutoSync,
+  syncAllBapanasLevels,
+} from './src/server/bapanas.js';
+import {
   hasPermission,
   normalizeRole,
   type RolePermissionMatrix,
@@ -392,11 +399,72 @@ app.post('/api/cms/reset', requireAuth, async (req: AuthenticatedRequest, res) =
   }
 });
 
+// Market Prices (Bapanas 3-level cache from PostgreSQL)
+app.get('/api/market-prices', requireAuth, async (_req, res) => {
+  try {
+    const payload = await fetchMarketPricesFromDb();
+    res.json(payload);
+  } catch (err) {
+    console.error('GET /api/market-prices error:', err);
+    res.status(500).json({ error: 'Gagal memuat data harga pangan dari database.' });
+  }
+});
+
+app.get('/api/market-prices/history', requireAuth, async (req, res) => {
+  try {
+    const key = typeof req.query.canonicalKey === 'string' ? req.query.canonicalKey : '';
+    const daysRaw = Number(req.query.days ?? 30);
+    const history = await fetchMarketPriceHistoryFromDb(
+      key,
+      Number.isFinite(daysRaw) ? daysRaw : 30
+    );
+    res.json({ canonicalKey: key, history });
+  } catch (err) {
+    console.error('GET /api/market-prices/history error:', err);
+    res.status(500).json({ error: 'Gagal memuat riwayat harga pangan.' });
+  }
+});
+
+app.post('/api/market-prices/sync', requireAuth, async (req: AuthenticatedRequest, res) => {
+  try {
+    const role = req.authUser!.role;
+    const matrix = req.rolePermissions!;
+    const canSync =
+      hasPermission(role, 'cms:edit', matrix) ||
+      hasPermission(role, 'portal:manage_rbac', matrix);
+    if (!canSync) {
+      res.status(403).json({
+        error: 'Peran Anda tidak memiliki izin untuk menyinkronkan harga Bapanas.',
+      });
+      return;
+    }
+
+    const waitSec = getManualSyncCooldownRemainingSeconds();
+    if (waitSec > 0) {
+      res.status(429).json({
+        error: `Sinkronisasi baru saja dilakukan. Coba lagi dalam ${waitSec} detik.`,
+      });
+      return;
+    }
+
+    const syncResult = await syncAllBapanasLevels({ manual: true });
+    const payload = await fetchMarketPricesFromDb();
+    res.json({
+      ...payload,
+      syncResult,
+    });
+  } catch (err) {
+    console.error('POST /api/market-prices/sync error:', err);
+    res.status(500).json({ error: 'Gagal menyinkronkan harga pangan Bapanas.' });
+  }
+});
+
 async function startServer() {
   if (process.env.DATABASE_URL) {
     console.log('Connecting to PostgreSQL and running migrations/seed...');
     await initializeDatabase();
     console.log('PostgreSQL ready.');
+    startBapanasAutoSync();
   } else {
     console.log('DATABASE_URL not set; API running in local fallback detection mode.');
   }
